@@ -375,13 +375,53 @@ test('hairlines end on what is inside the openings, however far she is turned', 
     for (const yaw of [-0.48, -0.24, 0, 0.24, 0.48]) {
       view.yaw = view.yawGoal = yaw; view.update(0); figure.sync(view.spin); figure.root.updateMatrixWorld(); app.leaders.update(0.5);
       for (const id of Object.keys(figure.openings)) {
-        const { pin, root } = app.leaders.leads[id], [x, y] = pin.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+        const { pin, root, roots } = app.leaders.leads[id], [x, y] = pin.getAttribute('transform').match(/-?[\d.]+/g).map(Number), seat = new Path2D(app.leaders.outline(id));
         const on = app.leaders.at(root.x, root.y, figure.depth(root.x, root.y, id), {}), off = Math.hypot(on.x - x, on.y - y);
-        if (off > 1 || !g.isPointInPath(new Path2D(app.leaders.outline(id)), x, y)) out.push(`${id} at ${yaw}: ${off.toFixed(1)} px beside it`);
+        if (off > 1) out.push(`${id} at ${yaw}: ${off.toFixed(1)} px beside it`);
+        for (const r of roots) { const q = app.leaders.at(r.x, r.y, r.z, {}); if (!g.isPointInPath(seat, q.x, q.y)) out.push(`${id} at ${yaw}: ${r.x}, ${r.y} is hidden behind the rim`); }
       }
     }
     return out;
   });
   assert.deepEqual(stray, []);
+  await clean(v);
+});
+
+test('hairlines keep clear of loose parts, open seats and pins that are not theirs', { timeout: 240000 }, async (t) => {
+  const v = await enter(t, { w: 1280, h: 720 });
+  await v.wake();
+  for (const [w, h] of [[1280, 720], [390, 844]]) {
+    await v.page.setViewportSize({ width: w, height: h });
+    for (const [n, whole] of [[5], [6], [8], [10], [14], [15], [15, true]]) {
+      await v.page.evaluate(([off, whole]) => { const { restore, app } = window.probe; restore(off); app.service.setOverview(whole); }, [ALL.slice(0, n), !!whole]);
+      await v.until((w) => { const { view, figure } = window.probe.app.stage; return view.width === w && window.probe.state().off.every((id) => figure.parts[id].morph > 0.9); }, w);
+      await v.calm();
+      const bad = await v.page.evaluate(() => {
+        const { app } = window.probe, { leaders, service, stage: { figure, view } } = app, bad = [], S = () => ({ x: 0, y: 0, z: 0 });
+        const loose = [...service.off], drawn = {}, solid = {};
+        for (let i = 0; i < 40; i++) leaders.update(0.1);
+        for (const id of loose) {
+          const { path, pin, line } = leaders.leads[id], pts = [];
+          solid[id] = []; figure.parts[id].eachPoint((p) => { const q = view.toScreen(figure.toWorld(p, p), S()); solid[id].push([q.x, q.y]); });
+          const mid = leaders.centre(id), seen = mid.x > 0 && mid.y > 0 && mid.x < innerWidth && mid.y < innerHeight;
+          if (!leaders.leads[id].shown) { if (seen) bad.push(`${id} hangs there without a line`); continue; }
+          for (const piece of (path.getAttribute('d') ?? '').split('M').slice(1)) {
+            const c = piece.split('L').map((s) => s.split(' ').map(Number));
+            for (let i = 1; i < c.length; i++) { const [a, b] = [c[i - 1], c[i]], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]))); for (let k = 0; k <= m; k++) pts.push([a[0] + ((b[0] - a[0]) * k) / m, a[1] + ((b[1] - a[1]) * k) / m]); }
+          }
+          drawn[id] = { pts, at: pin.getAttribute('transform').match(/-?[\d.]+/g).map(Number) };
+          if (seen && (line < 0.9 || pts.length < 15)) bad.push(`${id} hangs there without a line`);
+        }
+        const g = document.createElement('canvas').getContext('2d'), near = (pts, [x, y], d) => pts.some((p) => Math.hypot(p[0] - x, p[1] - y) < d);
+        for (const [id, { pts }] of Object.entries(drawn)) for (const o of loose) if (o !== id) {
+          if (solid[o].some((p) => near(pts, p, 1.5))) bad.push(`the line of ${id} runs over ${o}`);
+          if (o in figure.openings) { const seat = new Path2D(leaders.outline(o)); if (pts.filter(([x, y]) => g.isPointInPath(seat, x, y)).length > 2) bad.push(`the line of ${id} runs over the open seat of ${o}`); }
+          if (drawn[o] && near(pts, drawn[o].at, 9)) bad.push(`the line of ${id} touches the pin of ${o}`);
+        }
+        return bad;
+      });
+      assert.deepEqual(bad, [], `${w} × ${h}, ${n} off${whole ? ', whole view' : ''}`);
+    }
+  }
   await clean(v);
 });

@@ -117,14 +117,16 @@ export class Service {
   }
 
   private redock(): void {
-    for (const id of PARTS) this.states[id].dock = { ...(stageOf(id) === this.stage && !this.overview ? this.layout.near : this.layout.stow)[id] };
+    const { near, stow, spread } = this.layout;
+    for (const id of PARTS) this.states[id].dock = { ...(this.overview ? spread[id] ?? stow[id] : stageOf(id) === this.stage ? near[id] : stow[id]) };
     this.hang();
   }
 
   /** the clothes are the widest things in the air: keep them clear of the text, and if there is no room, out of the picture */
   private hang(): void {
     const rect = this.overview ? this.layout.whole : this.layout.frames[this.stage], room = this.three.view.room(rect);
-    const inner = this.stage >= 3 && !this.overview ? 345 : 205;
+    // beside her legs, where a phone hangs them while they are the work, she is narrower
+    const inner = this.stage >= 3 && !this.overview ? 345 : this.stage === 1 && !this.overview && !this.layout.wide ? 165 : 205;
     const fits = CLOTHES.map((id) => {
       const { mesh, dock } = this.states[id], left = dock.x < 0, out = Math.abs(dock.x);
       for (const k of [1, 0.92, 0.85]) {

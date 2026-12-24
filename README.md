@@ -109,7 +109,7 @@ npm run shots        # six screenshots into tests/out/ (build first), about 4 mi
 
 The browser tests need Google Chrome. Set `CHROME=/path/to/chrome` if it is not found, and `GPU=1` to use the graphics card instead of software rendering.
 
-They drive the built site with a mouse, with fingers and from the keyboard: every part off and back on, wrong order and wrong direction refused, text that must not collide on six screen sizes, letters that stay where she typed them, hairlines that end on what they point at from every side, no console errors, no request to anywhere else, nothing stored. `?probe` in the address exposes the hooks they use; it does nothing else.
+They drive the built site with a mouse, with fingers and from the keyboard: every part off and back on, wrong order and wrong direction refused, text that must not collide on six screen sizes, letters that stay where she typed them, hairlines that end on what they point at from every side and pass behind whatever hangs in front of them, no console errors, no request to anywhere else, nothing stored. `?probe` in the address exposes the hooks they use; it does nothing else.
 
 ## Privacy
 

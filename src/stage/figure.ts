@@ -68,6 +68,8 @@ export class PartMesh {
   /** left and right edge of the loose part at half height; top and bottom edge at half width */
   readonly midX: [number, number];
   readonly midY: [number, number];
+  /** roughly the shape of the loose part, x and y in turn, in its own flat coordinates */
+  readonly rim: Float32Array;
 
   // pose, written by the service every frame (px on the front plate)
   readonly pos = new Vector3();
@@ -147,6 +149,14 @@ export class PartMesh {
       return [lo, hi];
     };
     this.midX = reach(0, this.floatSize.y); this.midY = reach(1, this.floatSize.x);
+    // its silhouette row by row, a little wide of the outermost solid points
+    const rows = 14, step = this.floatSize.y / rows, right: number[] = [], left: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      const y = (r - rows / 2) * step; let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < f.length; i += 3) if (f[i + 1] >= y && f[i + 1] < y + step) { lo = Math.min(lo, f[i]); hi = Math.max(hi, f[i]); }
+      if (hi > lo) { right.push(hi + 4, y, hi + 4, y + step); left.unshift(lo - 4, y + step, lo - 4, y); }
+    }
+    this.rim = new Float32Array([...right, ...left]);
     const o = assets.i16(p.outline);
     this.outline = Float32Array.from(o, (v) => v / 16);
   }
