@@ -9,6 +9,7 @@ after(() => vite.close());
 const { STAGES, NAMES, needsOff, needsOn, stageNow, stageOf } = await vite.ssrLoadModule('/src/service/rules.ts');
 const { Voice } = await vite.ssrLoadModule('/src/service/voice.ts');
 const { SHEETS } = await vite.ssrLoadModule('/src/service/parts.ts');
+const { Pace } = await vite.ssrLoadModule('/src/stage/pace.ts');
 const ALL = STAGES.flatMap((s) => s.parts);
 
 /** a seeded dice, so a failure can be repeated */
@@ -107,4 +108,48 @@ test('lowercase, and always "user"', async () => {
   assert.ok(lines.filter((l) => /\buser\b/.test(l)).length >= 12);
   // names of parts and stages are dropped into her sentences
   for (const n of [...Object.values(NAMES), ...STAGES.map((s) => s.title)]) assert.equal(n, n.toLowerCase());
+});
+
+/** a machine draws for so many seconds: `cost` is what one picture takes it, the screen takes one every 16.7 ms or less often */
+function draw(pace, cost, secs, { cap = 2, every = 1000 / 60 } = {}) {
+  const seen = [];
+  for (let t = 0; t < secs * 1000;) {
+    const ms = Math.max(every, Math.ceil(cost(pace.dpr, pace.plain) / (1000 / 60) - 1e-6) * (1000 / 60));
+    pace.tick(ms, cap); t += ms; seen.push([t / 1000, pace.dpr, ms]);
+  }
+  return seen;
+}
+const share = (seen, is) => seen.filter(is).length / seen.length;
+
+test('sharpness goes when it buys speed, and only then', () => {
+  // plenty of machine
+  const fast = new Pace(2); draw(fast, () => 6, 60);
+  assert.deepEqual([fast.dpr, fast.plain], [2, false]);
+
+  // plenty of machine, but it saves power and shows 30 pictures a second whatever is in them
+  for (const cap of [1, 1.5, 2]) {
+    const saver = new Pace(cap), seen = draw(saver, () => 6, 120, { cap, every: 1000 / 30 });
+    assert.deepEqual([saver.dpr, saver.plain], [cap, false], `${cap}x in low power mode`);
+    assert.ok(seen.every(([t, dpr]) => t < 10 || dpr === cap), 'it should stop looking for speed that is not there');
+    // on the charger again
+    draw(saver, () => 6, 30, { cap });
+    assert.equal(saver.dpr, cap);
+  }
+
+  // a phone that is a little too slow for all its pixels
+  const slow = new Pace(2), seen = draw(slow, (dpr) => 30 * (dpr / 2) ** 2, 180);
+  assert.ok(share(seen, ([t, , ms]) => t < 6 || ms < 17) > 0.8, 'it should be steady most of the time');
+  assert.ok(share(seen, ([, dpr]) => dpr >= 1.2) > 0.95, 'and give up no more than it has to');
+  assert.equal(slow.plain, false);
+
+  // the same phone saving power: down to where 30 a second hold, and no further
+  const tired = new Pace(2); draw(tired, (dpr) => 50 * (dpr / 2) ** 2, 120, { every: 1000 / 30 });
+  assert.ok(tired.dpr >= 1.3 && tired.dpr < 1.7 && !tired.plain, `${tired.dpr}`);
+
+  // no graphics card: everything there is to give, and it is not taken back when the work gets heavier
+  const soft = new Pace(1), cost = (k) => (dpr, plain) => k * (40 + 160 * dpr * dpr * (plain ? 0.5 : 1));
+  draw(soft, cost(1), 60, { cap: 1 });
+  assert.deepEqual([soft.dpr, soft.plain], [0.6, true]);
+  draw(soft, cost(1.5), 120, { cap: 1 });
+  assert.deepEqual([soft.dpr, soft.plain], [0.6, true]);
 });

@@ -45,7 +45,7 @@ On touch screens the first tap on a mark only chooses the part. "take it off" an
 
 **Your hands.** Below 560 px/s she calls it gentle, above 1250 px/s hard. Thrown at her too fast, a part goes past its seat. A run of gentle, correct returns raises her warmth, and with it what she says. One rough part breaks the run, but it can be made good again. The numbers are at the top of `src/service/service.ts`; everything she says is in `src/service/voice.ts`.
 
-Sound is synthesised in the browser and off until you turn it on. With "reduce motion" set in the system, sway stops, breathing nearly does, and the camera cuts instead of travelling.
+Sound is synthesised in the browser and off until you turn it on. It pauses while the tab is hidden. With "reduce motion" set in the system, sway stops, breathing nearly does, and the camera cuts instead of travelling.
 
 ## How the picture works
 
@@ -104,14 +104,14 @@ tests/               rules, end-to-end tests, screenshots
 
 ```bash
 npm test               # build, rules, the whole service in Chrome, then the other engines, about 8 minutes
-npm run test:rules     # the order of the work and what she says, no browser, one second
+npm run test:rules     # the order of the work, what she says, when sharpness gives way; no browser, one second
 npm run test:engines   # a short visit in Chrome, WebKit and Firefox
 npm run shots          # six screenshots into tests/out/ (build first), about 4 minutes
 ```
 
 The browser tests need Google Chrome. Set `CHROME=/path/to/chrome` if it is not found, and `GPU=1` to use the graphics card instead of software rendering. WebKit, the engine behind Safari and the browsers on an iPhone, and Firefox are skipped until you install them with `npx playwright install --with-deps webkit firefox`.
 
-They drive the built site with a mouse, with fingers and from the keyboard: every part off and back on, wrong order and wrong direction refused, words and controls that must not collide on seven screen sizes, letters that stay where she typed them, hairlines that end on what they point at from every side and pass behind whatever hangs in front of them, no console errors, no request to anywhere else, nothing stored. In every engine the graphics context is taken away once, as phones do to a tab in the background, to see that she comes back. `?probe` in the address exposes the hooks they use; it does nothing else.
+They drive the built site with a mouse, with fingers and from the keyboard: every part off and back on, wrong order and wrong direction refused, words and controls that must not collide on nine screens, two of them with a notch, letters that stay where she typed them, hairlines that end on what they point at from every side and pass behind whatever hangs in front of them, no console errors, no request to anywhere else, nothing stored. In every engine the graphics context is taken away once, as phones do to a tab in the background, to see that she comes back. `?probe` in the address exposes the hooks they use; it does nothing else.
 
 ## Privacy
 
@@ -121,4 +121,5 @@ The gate says the page stores nothing and sends nothing. The built page carries 
 
 - Her sneakers and socks have the highest matching error of any region, mostly in soft shadow edges.
 - Zoomed in on a desktop, floating parts drift under the text columns. They are dimmed there and lose their labels.
-- It has only run on software rendering so far, in Chrome, WebKit and Firefox on Linux. It lowers resolution and then drops anti-aliasing when frames take too long, but real graphics cards and phones have not been measured.
+- It has only run on software rendering so far, in Chrome, WebKit and Firefox on Linux. When pictures take too long it lowers the resolution, then drops anti-aliasing, and gives the resolution back if that bought no speed. Real graphics cards and phones have not been measured.
+- On a phone with a notch held sideways, the lamp on the left shines behind the last letters of two titles in the order of service.

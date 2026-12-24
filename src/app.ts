@@ -4,6 +4,8 @@ import { loadAssets, type PartId } from './assets';
 import { Voice } from './service/voice';
 import { Service, type ServiceEvent } from './service/service';
 import { PARTS } from './stage/figure';
+import { AXIS_X } from './stage/frame';
+import { Pace } from './stage/pace';
 import { createRenderer, Stage } from './stage/stage';
 import { el, flag, text } from './ui/dom';
 import { Leaders } from './ui/leaders';
@@ -16,6 +18,7 @@ const FONT = '"Martian Mono Variable"';
 const damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const cap = () => Math.min(2, devicePixelRatio || 1);
 const CLOTH: PartId[] = ['top', 'skirt', 'sockL', 'sockR'];
 
 type Mode = 'idle' | 'part' | 'locked' | 'table' | 'pinch';
@@ -42,11 +45,7 @@ export class App {
 
   private born = -1;
   private last = 0;
-  private dpr = 1;
-  private frames = 0;
-  private spent = 0;
-  private steady = 0;
-  private patience = 4;
+  private readonly pace = new Pace(Number(this.params.get('dpr')) || cap());
   private pendingMove = -1;
   private userOverview = false;
   private smileKick = 0;
@@ -78,9 +77,7 @@ export class App {
       loadAssets(Math.min(8, this.gl.capabilities.getMaxAnisotropy()), onProgress),
       document.fonts.load(`500 20px ${FONT}`), document.fonts.load(`800 20px ${FONT}`),
     ]);
-    const cap = Math.min(2, devicePixelRatio || 1);
-    this.dpr = Number(this.params.get('dpr')) || cap;
-    this.stage = new Stage(this.gl, assets, FONT, this.params.get('aa') === '0' ? 0 : this.dpr >= 1.75 ? 2 : 4);
+    this.stage = new Stage(this.gl, assets, FONT, this.params.get('aa') === '0' ? 0 : this.pace.dpr >= 1.75 ? 2 : 4);
     this.service = new Service(this.stage, (e) => this.on(e));
     this.leaders = new Leaders(this.stage, this.service);
     this.order = new Order(this.service, { pick: (id) => this.pick(id), hover: (id) => this.service.setHover(id), turn: () => this.turnRound() });
@@ -279,6 +276,7 @@ export class App {
     });
     // the focus ring runs round the whole picture: only for those who get about with Tab
     addEventListener('keydown', (e) => { if (e.key === 'Tab') flag(c, 'data-hand', false); });
+    document.addEventListener('visibilitychange', () => this.sound.rest(document.hidden));
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.sheet.expand(false); this.service.setFocus(null); } });
     this.wholeBtn.addEventListener('click', () => { this.userOverview = !this.service.overview; this.pendingMove = -1; this.service.setOverview(this.userOverview); });
     this.frontBtn.addEventListener('click', () => this.reset());
@@ -295,33 +293,25 @@ export class App {
   // ------------------------------------------------------------------ frame
 
   private resize(): void {
-    const w = innerWidth, h = innerHeight, v = this.stage.view, tall = w / h < 0.82;
-    v.insets = tall ? { t: 112, b: 152, l: 0, r: 0 } : h <= 560 ? { t: 8, b: 40, l: 190, r: 226 } : { t: 22, b: 104, l: w < 1120 ? 204 : 228, r: w < 1120 ? 246 : 284 };
-    v.foot = tall ? 62 : 0;
-    this.stage.resize(w, h, this.dpr);
+    const w = innerWidth, h = innerHeight, v = this.stage.view, tall = w / h < 0.82, css = getComputedStyle(this.root);
+    const [T, R, B, L] = ['t', 'r', 'b', 'l'].map((side) => parseFloat(css.getPropertyValue(`--safe-${side}`)) || 0);
+    const [t, r, b, l] = tall ? [112, 0, 152, 0] : h <= 560 ? [8, 226, 40, 190] : w < 1120 ? [22, 246, 104, 204] : [22, 284, 104, 228];
+    v.insets = { t: t + T, r: r + R, b: b + B, l: l + L };
+    v.foot = tall ? 62 + B : 0;
+    this.stage.resize(w, h, this.pace.dpr);
     this.service.resize();
     this.speech.fit();
   }
 
-  /** trade sharpness for steadiness when the machine cannot keep up, and try it back once in a while */
-  private pace(ms: number): void {
-    if (this.params.has('dpr') || document.hidden || ms > 1000) return;
-    this.frames++; this.spent += ms;
-    if (this.frames < 45) return;
-    const avg = this.spent / this.frames, cap = Math.min(2, devicePixelRatio || 1);
-    this.frames = 0; this.spent = 0;
-    let next = this.dpr;
-    if (avg > 25) {
-      if (this.dpr < 0.75 && this.stage.post.smooth) this.stage.post.plain();
-      next = Math.max(0.6, this.dpr * (avg > 45 ? 0.7 : 0.85)); this.patience = Math.min(64, this.patience * 2); this.steady = 0;
-    }
-    else if (avg < 18.5 && this.dpr < cap && ++this.steady > this.patience) { next = Math.min(cap, this.dpr * 1.15); this.steady = 0; }
-    if (Math.abs(next - this.dpr) > 0.02) { this.dpr = next; this.stage.resize(innerWidth, innerHeight, next); }
+  private keepUp(ms: number): void {
+    if (this.params.has('dpr') || document.hidden || ms > 1000 || !this.pace.tick(ms, cap())) return;
+    if (this.pace.plain && this.stage.post.smooth) this.stage.post.plain();
+    this.stage.resize(innerWidth, innerHeight, this.pace.dpr);
   }
 
   private frame(now: number): void {
     const raw = Math.max(1, Math.min(320, now - this.last)), n = Math.ceil(raw / 50), dt = raw / 1000;
-    this.pace(now - this.last);
+    this.keepUp(now - this.last);
     this.last = now;
     if (this.hoverAt && this.mode === 'idle' && this.wokeUI) { this.service.setHover(this.service.hit(this.hoverAt.x, this.hoverAt.y, 5)); this.cursor(); }
     for (let i = 0; i < n; i++) this.advance(dt / n);
@@ -364,14 +354,20 @@ export class App {
 
   /** for the end to end test and for looking around while building: where things are and how the service stands */
   private probe(): void {
+    /** a part that has just been let go has no speed yet, but it is not where it is going either */
+    const unrest = (id: PartId): number => {
+      const { v, phase, dock, mesh: { pos, seatC } } = this.service.states[id], speed = v.length();
+      const far = phase === 'docked' ? Math.hypot(AXIS_X + dock.x - seatC.x - pos.x, dock.y - seatC.y - pos.y) : 0;
+      return speed > 25 ? speed : far > 15 ? far : 0;
+    };
     (window as unknown as { probe: object }).probe = {
       where: (id: PartId) => this.leaders.centre(id),
       seat: (id: PartId) => { const p = this.stage.figure.parts[id]; return this.stage.view.toScreen(this.stage.figure.toWorld(new Vector3(p.seatC.x, p.seatC.y, 40)), { x: 0, y: 0, z: 0 }); },
-      dock: (id: PartId) => { const d = this.service.states[id].dock; return this.stage.view.toScreen(this.stage.figure.toWorld(new Vector3(471 + d.x, d.y, 40 + d.z)), { x: 0, y: 0, z: 0 }); },
+      dock: (id: PartId) => { const d = this.service.states[id].dock; return this.stage.view.toScreen(this.stage.figure.toWorld(new Vector3(AXIS_X + d.x, d.y, 40 + d.z)), { x: 0, y: 0, z: 0 }); },
       restore: (off: PartId[], dir?: 'open' | 'close') => { this.leaders.teach = false; this.seenWork = off.length > 0; this.pendingMove = -1; this.service.restore(off, dir); this.stage.view.frame(this.service.layout.frames[this.service.stage], { snap: true }); this.stage.view.update(0); },
       app: this,
       hit: (x: number, y: number) => this.service.hit(x, y, 5),
-      state: () => ({ awake: this.wokeUI, off: [...this.service.off], stage: this.service.stage, dir: this.service.dir, holding: this.service.holding, overview: this.service.overview, phase: Object.fromEntries(PARTS.map((id) => [id, this.service.states[id].phase])), care: this.voice.care, warmth: this.voice.warmth, streak: this.voice.streak, line: this.speech.history, yaw: this.stage.view.yaw, scale: this.stage.view.scale, dpr: this.dpr, typing: !this.speech.settled, moving: this.pendingMove >= 0 ? 999 : this.stage.view.restless + Math.max(...PARTS.map((id) => { const v = this.service.states[id].v.length(); return v > 25 ? v : 0; })) }),
+      state: () => ({ awake: this.wokeUI, off: [...this.service.off], stage: this.service.stage, dir: this.service.dir, holding: this.service.holding, overview: this.service.overview, phase: Object.fromEntries(PARTS.map((id) => [id, this.service.states[id].phase])), care: this.voice.care, warmth: this.voice.warmth, streak: this.voice.streak, line: this.speech.history, yaw: this.stage.view.yaw, scale: this.stage.view.scale, dpr: this.pace.dpr, typing: !this.speech.settled, moving: this.pendingMove >= 0 ? 999 : this.stage.view.restless + Math.max(...PARTS.map(unrest)) }),
     };
   }
 }

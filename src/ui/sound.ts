@@ -8,9 +8,15 @@ export class Sound {
   toggle(): boolean {
     this.on = !this.on;
     if (this.on && !this.ctx) this.build();
-    if (this.ctx) { void this.ctx.resume(); this.out.gain.setTargetAtTime(this.on ? 0.8 : 0, this.ctx.currentTime, 0.12); }
+    if (this.ctx) {
+      if (this.on) void this.ctx.resume(); else setTimeout(() => this.rest(false), 800);
+      this.out.gain.setTargetAtTime(this.on ? 0.8 : 0, this.ctx.currentTime, 0.12);
+    }
     return this.on;
   }
+
+  /** nobody is looking: the room goes quiet, and stays quiet if it was switched off meanwhile */
+  rest(away: boolean): void { if (this.ctx) void (away || !this.on ? this.ctx.suspend() : this.ctx.resume()); }
 
   private build(): void {
     const c = (this.ctx = new AudioContext());

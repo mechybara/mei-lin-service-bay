@@ -33,6 +33,30 @@ test('the door: nothing of her is loaded before the answer, and nothing after a 
   await clean(v);
 });
 
+test('a file that does not arrive is not blamed on her graphics', { timeout: 60000 }, async (t) => {
+  const v = await enter(t, { probe: false, before: (page) => page.route('**/parts.webp', (r) => r.abort()) });
+  await v.page.click('#gate-yes');
+  await v.page.waitForSelector('text=Check your connection');
+  // the rest of the files arrive after that, and must not talk over it
+  await v.page.waitForLoadState('networkidle'); await wait(600);
+  assert.match(await v.page.textContent('.gate-load'), /Check your connection/);
+  assert.ok(await v.page.locator('#bay').isHidden());
+});
+
+test('the room is quiet until asked, and while nobody is looking', { timeout: 60000 }, async (t) => {
+  const v = await enter(t, { w: 900, h: 600 });
+  await v.wake();
+  const hum = (is) => v.until((is) => (window.probe.app.sound.ctx?.state ?? 'none') === is, is, 9000);
+  const away = (is) => v.page.evaluate((is) => { Object.defineProperty(document, 'hidden', { configurable: true, value: is }); document.dispatchEvent(new Event('visibilitychange')); }, is);
+  await hum('none');
+  await v.page.click('text=sound off'); await hum('running');
+  await away(true); await hum('suspended');
+  await away(false); await hum('running');
+  await v.page.click('text=sound on'); await hum('suspended');
+  await away(true); await away(false); await wait(300); await hum('suspended');
+  await clean(v);
+});
+
 test('a whole service with the mouse', { timeout: 900000 }, async (t) => {
   const step = steps(t), v = await enter(t);
   await v.wake();
@@ -277,9 +301,10 @@ const clashes = () => {
     all.push({ t: mark ? `mark: ${of.getAttribute('aria-label')}` : `[${of.textContent}]`, of, x0: x - w, x1: x + w, y0: y - h, y1: y + h });
   }
   const columns = [...document.querySelectorAll('.order, .sheet:not([data-empty])')].map((n) => n.getBoundingClientRect());
+  const css = getComputedStyle(document.querySelector('#bay')), [T, R, B, L] = ['t', 'r', 'b', 'l'].map((s) => parseFloat(css.getPropertyValue(`--safe-${s}`)));
   all.forEach((a, i) => {
     if (a.of instanceof SVGElement && columns.some((c) => a.x0 < c.right && c.left < a.x1 && a.y0 < c.bottom && c.top < a.y1)) bad.push(`"${a.t}" floats into a column`);
-    if (!(a.of instanceof SVGElement) && (a.x0 < 0 || a.x1 > innerWidth || a.y0 < 0 || a.y1 > innerHeight)) bad.push(`"${a.t}" leaves the screen`);
+    if (!(a.of instanceof SVGElement) && (a.x0 < L || a.x1 > innerWidth - R || a.y0 < T || a.y1 > innerHeight - B)) bad.push(`"${a.t}" leaves the screen`);
     for (const b of all.slice(i + 1)) if (a.of !== b.of && a.of.parentElement !== b.of.parentElement && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) bad.push(`"${a.t}" on "${b.t}"`);
   });
   return bad;
@@ -296,8 +321,11 @@ test('no words and no controls on top of each other, on any screen, near or far'
   await v.wake();
   // off, chosen, looked at from close by as well, on the way back and turned: ready to move, waiting for another part, and the longest names there are
   const looks = [[[], null], [[], 'port'], [ORDER[0], 'top', 'near'], [ALL.slice(0, 10), 'soL'], [ALL.slice(0, 14), 'port', 'near'], [ALL.slice(0, 14), 'faL', 'back'], [ALL, null], [ALL, 'port', 'near'], [ALL, 'soL']];
-  for (const [w, h] of [[1280, 720], [1024, 768], [667, 375], [768, 1024], [390, 844], [360, 740], [320, 568]]) {
-    await t.test(`${w} × ${h}`, async () => {
+  // the last two are a phone with a notch, on its side and with the page on its home screen
+  const glass = await v.ctx.newCDPSession(v.page), none = { top: 0, right: 0, bottom: 0, left: 0 };
+  for (const [w, h, safe] of [[1280, 720], [1024, 768], [667, 375], [768, 1024], [390, 844], [360, 740], [320, 568], [852, 393, { left: 59, right: 59, bottom: 21 }], [393, 852, { top: 59, bottom: 34 }]]) {
+    await t.test(`${w} × ${h}${safe ? ' with a notch' : ''}`, async () => {
+      await glass.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...none, ...safe } });
       await v.page.setViewportSize({ width: w, height: h });
       for (const [off, focus, how] of looks) {
         const where = `${off.length} off, ${focus ?? 'nothing'} chosen${how === 'back' ? ', on the way back' : ''}`;

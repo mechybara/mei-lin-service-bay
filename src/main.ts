@@ -11,10 +11,11 @@ yes.addEventListener('click', async () => {
   gate.dataset.busy = '';
   yes.disabled = no.disabled = true;
   status.textContent = 'Waking the bay';
+  let failed = false;
   try {
     const { App } = await import('./app');
     const app = new App($('bay'));
-    await app.load((f) => { status.textContent = `Waking the bay, ${Math.round(f * 100)}%`; });
+    await app.load((f) => { if (!failed) status.textContent = `Waking the bay, ${Math.round(f * 100)}%`; });
     status.textContent = '';
     gate.dataset.open = '';
     const up = matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1150;
@@ -22,7 +23,10 @@ yes.addEventListener('click', async () => {
     setTimeout(() => gate.remove(), 2600);
   } catch (e) {
     console.error(e);
-    status.textContent = 'The bay could not start. It needs WebGL 2, so try a current browser with hardware acceleration switched on, then reload.';
+    failed = true; // files still on their way go on reporting
+    status.textContent = document.createElement('canvas').getContext('webgl2')
+      ? 'Something the bay needs did not arrive. Check your connection, then reload.'
+      : 'The bay could not start. It needs WebGL 2, so try a current browser with hardware acceleration switched on, then reload.';
   }
 });
 
