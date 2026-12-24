@@ -131,13 +131,12 @@ if __name__ == '__main__':
     for k in SHELL: man['inner'][k]['uv'] = R[k]
     # ------------------------------------------------ the fifteen pieces
     at = Atlas(2048); geo = {}
-    worn = {'top': 'worn_top2', 'skirt': 'worn_skirt', 'sockL': 'worn_fullsockL', 'sockR': 'worn_fullsockR', 'shoeL': 'worn_shoeL', 'shoeR': 'worn_shoeR'}
+    worn = {'top': 'worn_top3', 'skirt': 'worn_skirt2', 'sockL': 'worn_fullsockL', 'sockR': 'worn_fullsockR', 'shoeL': 'worn_shoeL', 'shoeR': 'worn_shoeR'}
     Nstate = {n: None for n in PC}
     for k in ORDER:
         n, pb = PC[k]; ck = CROP.get(k, 'shell_' + k); mc = dmeta[ck][1]
         if k in worn: w = np.load(f'out/{worn[k]}.npy').astype(np.float32); sc, sa, sn = w[..., :3], np.clip(w[..., 3], 0, 1), Nf
         else: sc, sa, sn = B[..., :3], np.clip(np.load(f'out/shellmask_{k}.npy').astype(np.float32), 0, 1), Nb
-        if k == 'top': sc, sa = mend(sc, sa, np.load('out/top_edge2.npy').astype(np.float32)[..., 1])
         if k[:4] == 'shoe': # hairline slivers the matte left along the sock
             sa = sa * G(dil(cv2.morphologyEx((sa > .5).astype(np.uint8), cv2.MORPH_OPEN, E(3)).astype(np.float32), 4), .8)
         if k in SHELL: # one island only: no slivers of whatever the outline also crossed
