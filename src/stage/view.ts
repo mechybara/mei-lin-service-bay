@@ -8,7 +8,7 @@ export interface Insets { t: number; r: number; b: number; l: number }
 
 export const YAW_MAX = 0.48;
 const PITCH_MIN = -0.06, PITCH_MAX = 0.20;
-const EYE = (EYE_Y - EYE_Y + FLOOR) * UNIT;
+const EYE = FLOOR * UNIT;
 const damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 const soft = (v: number, lo: number, hi: number, give: number) => (v > hi ? hi + give * (1 - Math.exp((hi - v) / give)) : v < lo ? lo - give * (1 - Math.exp((v - lo) / give)) : v);
 
@@ -22,6 +22,8 @@ export class View {
   width = 1;
   height = 1;
   insets: Insets = { t: 0, r: 0, b: 0, l: 0 };
+  /** css px at the bottom edge that belong to the interface alone */
+  foot = 0;
 
   /** where the hand wants the table */
   yawGoal = 0;
@@ -89,9 +91,9 @@ export class View {
   private fit(r: Rect): number { const a = this.area(); return Math.min(a.w / (r.x1 - r.x0), a.h / (r.y1 - r.y0)); }
 
   /** the piece of the plate a frame leaves clear of the interface, and the whole window. px, x from her axis */
-  room(r: Rect): { x0: number; x1: number; w0: number; w1: number } {
-    const a = this.area(), s = this.fit(r), c = (r.x0 + r.x1) / 2 - AXIS_X;
-    return { x0: c - a.w / 2 / s, x1: c + a.w / 2 / s, w0: c - a.cx / s, w1: c + (this.width - a.cx) / s };
+  room(r: Rect): { x0: number; x1: number; w0: number; w1: number; h0: number; h1: number } {
+    const a = this.area(), s = this.fit(r), c = (r.x0 + r.x1) / 2 - AXIS_X, m = (r.y0 + r.y1) / 2;
+    return { x0: c - a.w / 2 / s, x1: c + a.w / 2 / s, w0: c - a.cx / s, w1: c + (this.width - a.cx) / s, h0: m - a.cy / s, h1: m + (this.height - this.foot - a.cy) / s };
   }
 
   update(dt: number): void {

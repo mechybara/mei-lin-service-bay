@@ -49,6 +49,8 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
 .gate-load { position: absolute; left: clamp(22px, 6vw, 96px); bottom: clamp(24px, 6vh, 72px); font-size: 12.5px; color: var(--dim); }
 .gate[data-busy] .gate-text { opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
 
+.noscript { position: fixed; inset: auto 24px 24px; z-index: 11; font: 400 17px/1.4 var(--serif); }
+
 /* ------------------------------------------------------------ the bay */
 #bay { position: fixed; inset: 0; user-select: none; -webkit-user-select: none; }
 #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline-offset: -4px; }
@@ -106,6 +108,8 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
 
 .speech { position: absolute; bottom: 30px; left: calc(228px + (100vw - 228px - 284px) / 2); width: min(660px, calc(100vw - 560px)); transform: translateX(-50%); min-height: 2.5em; display: grid; align-items: end; text-align: center; font: 300 27px/1.26 var(--serif); text-wrap: balance; pointer-events: none; text-shadow: 0 0 18px rgb(9 6 11 / .9), 0 1px 3px rgb(9 6 11 / .8); transition: opacity .7s; }
 .speech[data-gone] { opacity: 0; }
+/* her line brings its own dark with it, and takes it away again */
+.speech::before { content: ''; position: absolute; z-index: -1; inset: -56px -90px -30px; background: linear-gradient(transparent, rgb(9 6 11 / .42) 46%, rgb(9 6 11 / .60)); -webkit-mask: linear-gradient(90deg, transparent, #000 24%, #000 76%, transparent); mask: linear-gradient(90deg, transparent, #000 24%, #000 76%, transparent); }
 .speech .unsaid { opacity: 0; }
 .speech .caret { display: inline-block; width: 0; height: .95em; vertical-align: -.14em; position: relative; }
 .speech .caret::after { content: ''; position: absolute; left: 2px; top: 0; bottom: 0; width: 1.5px; background: var(--mark-hi); }
@@ -125,6 +129,7 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
 .leaders .no { opacity: .72; }
 .leaders .name { opacity: 0; transition: opacity .25s; }
 .leaders g[data-named] .name { opacity: 1; }
+.leaders text { transition: opacity .25s; }
 .leaders g[data-mute] text { opacity: 0; }
 .leaders .seam { fill: none; stroke: var(--mark-hi); stroke-width: 1; transition: opacity .2s; }
 .leaders .seam[data-home] { stroke: var(--ink); stroke-dasharray: 3 3; }
@@ -167,10 +172,11 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
   .sheet-do:disabled { background: none; max-width: 48%; text-align: right; font-size: 11px; line-height: 1.3; }
   .sheet-open { display: block; position: absolute; inset: 0 48% auto 0; height: 54px; }
   .speech { bottom: calc(76px + env(safe-area-inset-bottom)); left: 50%; width: calc(100vw - 40px); font-size: 21px; }
-  /* her line brings its own dark with it, and takes it away again */
-  .speech::before { content: ''; position: absolute; z-index: -1; inset: -52px -20px -64px; background: linear-gradient(transparent, rgb(9 6 11 / .66) 44%, rgb(9 6 11 / .74)); }
+  .speech::before { inset: -52px -20px -64px; background: linear-gradient(transparent, rgb(9 6 11 / .66) 44%, rgb(9 6 11 / .74)); -webkit-mask: none; mask: none; }
+  .leaders { -webkit-mask: linear-gradient(0deg, transparent 58px, #000 96px); mask: linear-gradient(0deg, transparent 58px, #000 96px); }
   .sheet[data-tall] ~ .speech { opacity: 0; }
   .hint { left: 16px; right: 16px; width: auto; bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .sheet:not([data-empty]) ~ .hint { opacity: 0; transition-duration: .2s; }
 }
 @media (min-aspect-ratio: 82/100) { .sheet-open { display: none; } }
 /* short screens: a phone on its side, a small laptop window */

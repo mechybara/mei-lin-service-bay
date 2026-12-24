@@ -135,11 +135,6 @@ export class Voice {
     this.say({ text: "you can start with my sneakers. pull outward, and take your time.", lag: 1.0, rank: 2 });
   }
 
-  again(): void {
-    this.care = Math.max(0.5, this.care * 0.8);
-    this.streak = 0;
-  }
-
   handle(e: ServiceEvent, ctx: { offCount: number; dir: Dir }): void {
     this.quiet = 0;
     switch (e.t) {

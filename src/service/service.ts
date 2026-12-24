@@ -33,6 +33,8 @@ export const HARD = 1250;
 const SNAP = 34;
 const MAGNET = 105;
 const LIFT = 74;
+/** how much of half a part has to be in the picture for it to stay there */
+const PEEK = 0.8;
 
 const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
@@ -120,15 +122,26 @@ export class Service {
     const fits = CLOTHES.map((id) => {
       const { mesh, dock } = this.states[id], left = dock.x < 0, out = Math.abs(dock.x);
       for (const k of [1, 0.92, 0.85]) {
-        const hw = (mesh.floatSize.x * mesh.natural * dock.s * k) / 2 + 8, x = Math.min(out, (left ? -room.x0 : room.x1) - hw);
+        const hw = (mesh.floatSize.x * mesh.natural * dock.s * k) / 2 + 18, x = Math.min(out, (left ? -room.x0 : room.x1) - hw);
         if (x - hw >= inner) return { x: left ? -x : x, s: dock.s * k };
       }
       return null;
     });
     CLOTHES.forEach((id, i) => {
       const { mesh, dock } = this.states[id], f = fits[i], hw = (mesh.floatSize.x * mesh.natural * dock.s) / 2;
-      if (f && fits.every(Boolean)) { dock.x = f.x; dock.s = f.s; } else { dock.x = dock.x < 0 ? room.w0 - hw - 150 : room.w1 + hw + 150; dock.away = true; }
+      if (f && fits.every(Boolean)) { dock.x = f.x; dock.s = f.s; } else dock.x = dock.x < 0 ? room.w0 - hw - 150 : room.w1 + hw + 150;
     });
+    // a part the edge of the picture would cut through moves in if there is room, and waits outside if not
+    const half = (id: PartId) => { const { mesh, dock } = this.states[id], k = (mesh.natural * dock.s) / 2; return { w: mesh.floatSize.x * k, h: mesh.floatSize.y * k }; };
+    for (const id of PARTS) {
+      if ((stageOf(id) === this.stage && !this.overview) || id === 'top' || id === 'skirt') continue;
+      const { dock } = this.states[id], { w, h } = half(id), side = dock.x < 0 ? -1 : 1, edge = dock.x < 0 ? -room.w0 : room.w1;
+      if (dock.y - h > room.h1 - h * PEEK) { dock.y = Math.max(dock.y, room.h1 + h + 40); continue; }
+      if (side * dock.x + w < edge - 6) continue;
+      const x = edge - w - 10;
+      const free = PARTS.every((o) => { const d = this.states[o].dock, b = half(o); return o === id || !this.isOff(o) || side * d.x < 0 || side * d.x - b.w > x + w + 4 || side * d.x + b.w < x - w - 4 || Math.abs(d.y - dock.y) > b.h + h; });
+      dock.x = side * (free && x - w > 215 ? x : edge + w + 40);
+    }
   }
 
   aim(snap = false): void {
@@ -295,7 +308,7 @@ export class Service {
   // ------------------------------------------------------------------ every frame
 
   update(dt: number, t: number, now: number): void {
-    const { view, figure, desk } = this.three;
+    const { figure, desk } = this.three;
     if (now - this.last.t > 60) this.speed = damp(this.speed, 0, 14, dt);
     const g = this.grab;
     if (g) this.drag(g, dt);
@@ -309,7 +322,6 @@ export class Service {
     desk.armY = this.arm;
     this.pool = damp(this.pool, this.overview ? 11 : 11 * 0.35 + 0.65 * ((EYE_Y - (rect.y0 + rect.y1) / 2 + FLOOR) * 0.01 + 1), 1.5, dt);
     desk.pool = this.pool;
-    void view;
   }
 
   private drag(g: Grab, dt: number): void {
@@ -402,7 +414,7 @@ export class Service {
     p.yaw = damp(p.yaw, p.morph * (kx * 0.55 + docked * (D.yaw + b * 0.10 * Math.sin(t * 0.38 + s.seed))), 7, dt);
     p.pitch = damp(p.pitch, p.morph * (-ky * 0.45 + docked * b * 0.05 * Math.sin(t * 0.51 + s.seed * 2)), 7, dt);
     p.roll = damp(p.roll, p.morph * (kx * 0.16 + docked * (D.roll + b * 0.02 * Math.sin(t * 0.44 + s.seed * 3))), 6, dt);
-    const goal = p.natural * (docked ? D.s : 1 - 0.06 * away * (1 - 0));
+    const goal = p.natural * (docked ? D.s : 1 - 0.06 * away);
     p.scale = damp(p.scale, goal, 5.5, dt);
 
     s.lag.set(damp(s.lag.x, Math.max(-70, Math.min(70, s.v.x * 0.055)), 10, dt), damp(s.lag.y, Math.max(-70, Math.min(70, s.v.y * 0.055)), 10, dt), 0);

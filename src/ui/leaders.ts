@@ -25,6 +25,8 @@ export class Leaders {
   private readonly v = new Vector3();
   /** show where to pull until it has been understood */
   teach = true;
+  /** her words: a label under them steps back until they are gone */
+  words: DOMRect | null = null;
 
   constructor(private readonly three: Stage, private readonly service: Service) {
     this.node.append(this.seam);
@@ -36,7 +38,8 @@ export class Leaders {
       const path = svg('path', { class: 'lead' }), pin = svg('rect', { class: 'pin', width: 7, height: 7, x: -3.5, y: -3.5 });
       const no = svg('text', { class: 'no' }), name = svg('text', { class: 'name' });
       no.textContent = SHEETS[id].no; name.textContent = NAMES[id];
-      const g = svg('g', { opacity: 0, style: 'display:none' }, path, pin, no, name);
+      const g = svg('g', { opacity: 0 }, path, pin, no, name);
+      g.style.display = 'none';
       this.node.append(g);
       this.leads[id] = { g, path, pin, no, name, o: 0, line: 0, shown: false };
     }
@@ -66,7 +69,7 @@ export class Leaders {
       this.at(p.seatC.x + p.pos.x, p.seatC.y + p.pos.y, 40 + p.pos.z, C);
       const hw = (p.floatSize.x * p.scale * k) / 2, hh = (p.floatSize.y * p.scale * k) / 2;
       const seen = C.x > -hw && C.x < three.view.width + hw && C.y > -hh && C.y < three.view.height + hh * 0.4;
-      const on = seen && service.isOff(id) && p.morph > 0.25 && !(st.dock.away && st.phase === 'docked');
+      const on = seen && service.isOff(id) && p.morph > 0.25;
       l.o += ((on ? 1 : 0) - l.o) * (1 - Math.exp(-(on ? 5 : 12) * dt));
       if (l.o < 0.01) { if (l.shown) { l.g.style.display = 'none'; l.shown = false; } continue; }
       if (!l.shown) { l.g.style.display = ''; l.shown = true; }
@@ -88,7 +91,8 @@ export class Leaders {
       const { insets, width, height } = three.view, y = C.y + hh + 14, half = NAMES[id].length * 3.5 + 8, x = Math.min(width - half, Math.max(half, C.x));
       l.no.setAttribute('x', f1(C.x)); l.no.setAttribute('y', f1(y));
       l.name.setAttribute('x', f1(x)); l.name.setAttribute('y', f1(y + 14));
-      flag(l.g, 'data-mute', !wide && (y > height - insets.b + 40 || y < insets.t));
+      const b = this.words, under = b !== null && x + half > b.left - 12 && x - half < b.right + 12 && y + 16 > b.top - 4 && y - 10 < b.bottom;
+      flag(l.g, 'data-mute', under || (!wide && (y > height - insets.b + 40 || y < insets.t)));
       l.g.setAttribute('opacity', l.o.toFixed(2));
       // no line while the part still covers the place it would point to
       const clear = Math.abs(dx) > hw * 1.02 + 8 || Math.abs(dy) > hh * 1.02 + 8;
@@ -96,7 +100,8 @@ export class Leaders {
       l.path.style.opacity = (l.line * 0.7).toFixed(2); l.pin.style.opacity = l.line.toFixed(2);
       const hot = service.focus === id || st.phase === 'held';
       flag(l.g, 'data-hot', hot);
-      flag(l.g, 'data-named', hot || (wide && !service.overview && stageOf(id) === service.stage));
+      // on a phone the sheet at the bottom carries the name
+      flag(l.g, 'data-named', wide && (hot || (!service.overview && stageOf(id) === service.stage)));
     }
     this.seams(dt);
     this.teachPull(dt);

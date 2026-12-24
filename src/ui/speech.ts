@@ -13,9 +13,11 @@ export class Speech {
   private at = 0;
   private hold = 0;
   private spoke = false;
-  onLetter: (() => void) | null = null;
+  private readonly words = el('span', {}, this.said, el('span.caret'), this.unsaid);
+  /** where the words stand on the screen, while there are any */
+  box: DOMRect | null = null;
 
-  constructor() { this.node.append(el('span', {}, this.said, el('span.caret'), this.unsaid)); }
+  constructor() { this.node.append(this.words); }
 
   get busy(): boolean { return this.line !== null || this.queue.length > 0; }
   /** true while letters are arriving */
@@ -38,6 +40,7 @@ export class Speech {
     this.line = l; this.at = 0; this.wait = l.lag ?? 0.6; this.hold = 1.1 + l.text.length * 0.032; this.spoke = false;
     this.said.textContent = ''; this.unsaid.textContent = l.text;
     flag(this.node, 'data-gone', false); flag(this.node, 'data-done', false); flag(this.node, 'data-thinking', true);
+    this.box = this.words.getBoundingClientRect();
   }
 
   update(dt: number): void {
@@ -52,7 +55,6 @@ export class Speech {
       while (this.wait <= 0 && this.at < l.text.length) {
         const c = l.text[this.at++], end = this.at >= l.text.length;
         this.wait += (0.026 + Math.random() * 0.034) + (c === ' ' ? 0.018 : 0) + (!end && /[.?!]/.test(c) ? 0.36 : c === ',' ? 0.15 : 0) + (Math.random() < 0.035 ? 0.16 : 0);
-        this.onLetter?.();
       }
       this.said.textContent = l.text.slice(0, this.at);
       this.unsaid.textContent = l.text.slice(this.at);
@@ -61,6 +63,6 @@ export class Speech {
     }
     this.hold -= dt;
     if (this.hold < 0 && this.queue.length) { this.line = null; return; }
-    if (this.hold < -4.5) { flag(this.node, 'data-gone', true); this.line = null; }
+    if (this.hold < -4.5) { flag(this.node, 'data-gone', true); this.line = null; this.box = null; }
   }
 }

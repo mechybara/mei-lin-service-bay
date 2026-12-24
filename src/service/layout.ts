@@ -3,7 +3,7 @@ import { AXIS_X } from '../stage/frame';
 import type { Rect } from '../stage/view';
 
 /** where a freed part comes to rest: x from her axis, y on the plate, z in front of it, s relative to its worn size */
-export interface Dock { x: number; y: number; z: number; s: number; yaw: number; roll: number; /** waiting outside the picture */ away?: boolean }
+export interface Dock { x: number; y: number; z: number; s: number; yaw: number; roll: number }
 export interface Layout {
   wide: boolean;
   whole: Rect;
@@ -50,13 +50,13 @@ const TALL: Layout = {
     top: d(-298, 985, 0.62, 0.15, -0.04), skirt: d(306, 990, 0.58, -0.15, 0.04),
     ...pair('faL', 'faR', 330, 640, 0.84, 0.3, 0.05), ...pair('shL', 'shR', 268, 1232, 0.86, 0.3, 0.03),
     ...pair('soL', 'soR', 282, 258, 1.0, 0.3, 0.08), ...pair('hiL', 'hiR', 292, 960, 0.98, 0.3, 0.06),
-    port: d(196, 1030, 0.76, -0.12, 0.03, 120),
+    port: d(196, 1040, 0.76, -0.12, 0.03, 120),
   },
   stow: {
     ...pair('shoeL', 'shoeR', 400, 1440, 0.84, 0.3, 0.06), ...pair('sockL', 'sockR', 398, 1190, 0.64, 0.25, 0.07),
     top: d(-400, 420, 0.52, 0.2, -0.05), skirt: d(402, 420, 0.48, -0.2, 0.05),
-    ...pair('faL', 'faR', 322, 650, 0.78, 0.3, 0.05), ...pair('shL', 'shR', 268, 1225, 0.80, 0.3, 0.03),
-    ...pair('soL', 'soR', 278, 250, 0.9, 0.3, 0.08), ...pair('hiL', 'hiR', 300, 930, 0.88, 0.3, 0.06),
+    ...pair('faL', 'faR', 288, 650, 0.78, 0.3, 0.05), ...pair('shL', 'shR', 262, 1225, 0.80, 0.3, 0.03),
+    ...pair('soL', 'soR', 272, 250, 0.9, 0.3, 0.08), ...pair('hiL', 'hiR', 276, 890, 0.84, 0.3, 0.06),
     port: d(428, 745, 0.62, -0.2, 0.03, 80),
   },
 };

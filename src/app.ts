@@ -284,6 +284,7 @@ export class App {
   private resize(): void {
     const w = innerWidth, h = innerHeight, v = this.stage.view, tall = w / h < 0.82;
     v.insets = tall ? { t: 112, b: 152, l: 0, r: 0 } : h <= 560 ? { t: 8, b: 40, l: 190, r: 226 } : { t: 22, b: 104, l: w < 1120 ? 204 : 228, r: w < 1120 ? 246 : 284 };
+    v.foot = tall ? 62 : 0;
     this.stage.resize(w, h, this.dpr);
     this.service.resize();
   }
@@ -310,6 +311,7 @@ export class App {
     this.stage.draw();
 
     const { view } = this.stage, s = this.service;
+    this.leaders.words = this.speech.box;
     this.order.update(); this.sheet.update(dt); this.leaders.update(dt);
     text(this.wholeBtn, s.overview ? 'close view' : 'whole view');
     const away = Math.abs(view.yawGoal) > 0.07 || Math.abs(view.pitchGoal) > 0.05 || view.zoomGoal > 1.05 || view.zoomGoal < 0.95;
