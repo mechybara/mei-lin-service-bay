@@ -64,7 +64,7 @@ export class Post {
       uniform sampler2D map; uniform vec2 uQuiet; varying vec2 vUv2;
       void main() {
         // the lamps of the room go down where the interface has something to say
-        float l = 1.0 - smoothstep(uQuiet.x * 0.82, uQuiet.x * 1.28 + 0.001, vUv2.x), r = smoothstep(1.0 - uQuiet.y * 1.20 - 0.001, 1.0 - uQuiet.y * 0.90, vUv2.x);
+        float l = 1.0 - smoothstep(uQuiet.x * 0.74, uQuiet.x * 1.10 + 0.001, vUv2.x), r = smoothstep(1.0 - uQuiet.y * 1.16 - 0.001, 1.0 - uQuiet.y * 0.84, vUv2.x);
         gl_FragColor = vec4(texture2D(map, vUv2).rgb * (1.0 - 0.80 * max(l * step(0.001, uQuiet.x), r * step(0.001, uQuiet.y))), 1.0);
       }`, { map: u<Texture | null>(null), uQuiet: this.quiet });
     this.mGauss = mat(/* glsl */ `

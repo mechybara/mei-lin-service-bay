@@ -65,7 +65,8 @@ export class Leaders {
       const l = this.leads[id], p = three.figure.parts[id], st = service.states[id];
       this.at(p.seatC.x + p.pos.x, p.seatC.y + p.pos.y, 40 + p.pos.z, C);
       const hw = (p.floatSize.x * p.scale * k) / 2, hh = (p.floatSize.y * p.scale * k) / 2;
-      const on = service.isOff(id) && p.morph > 0.25 && !(st.dock.away && st.phase === 'docked');
+      const seen = C.x > -hw && C.x < three.view.width + hw && C.y > -hh && C.y < three.view.height + hh * 0.4;
+      const on = seen && service.isOff(id) && p.morph > 0.25 && !(st.dock.away && st.phase === 'docked');
       l.o += ((on ? 1 : 0) - l.o) * (1 - Math.exp(-(on ? 5 : 12) * dt));
       if (l.o < 0.01) { if (l.shown) { l.g.style.display = 'none'; l.shown = false; } continue; }
       if (!l.shown) { l.g.style.display = ''; l.shown = true; }
