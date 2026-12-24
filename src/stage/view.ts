@@ -6,7 +6,7 @@ import type { Object3D } from 'three';
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export interface Insets { t: number; r: number; b: number; l: number }
 
-export const YAW_MAX = 0.56;
+export const YAW_MAX = 0.48;
 const PITCH_MIN = -0.06, PITCH_MAX = 0.20;
 const EYE = (EYE_Y - EYE_Y + FLOOR) * UNIT;
 const damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);

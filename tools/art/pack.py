@@ -38,6 +38,21 @@ def grid_mesh(x0, y0, x1, y1, st, keep):
     xs = np.arange(x0, x1 + st * .99, st); ys = np.arange(y0, y1 + st * .99, st); gx, gy = np.meshgrid(xs, ys); k = keep(gx, gy)
     c = k[:-1, :-1] | k[1:, :-1] | k[:-1, 1:] | k[1:, 1:]; idx = np.arange(gx.size).reshape(gx.shape); a, b, d, e = idx[:-1, :-1][c], idx[:-1, 1:][c], idx[1:, :-1][c], idx[1:, 1:][c]
     t = np.stack([a, d, b, b, d, e], 1).ravel(); u, inv_ = np.unique(t, return_inverse=True); return gx.ravel()[u], gy.ravel()[u], inv_, u, gx, gy, c
+def cone(z, L, blur=1.0):
+    """raises whatever lies at the foot of a cliff until nothing is steeper than L. The front view cannot change (vertices
+    slide along the lens rays), but turned sideways a rim now shows a short clean flank instead of a long smeared wall."""
+    z = z.astype(np.float32).copy()
+    for _ in range(60):
+        m = z.copy(); p = np.pad(z, 1, mode='edge')
+        for dx, dy, d in ((0, 1, 1), (2, 1, 1), (1, 0, 1), (1, 2, 1), (0, 0, 1.414), (2, 0, 1.414), (0, 2, 1.414), (2, 2, 1.414)): np.maximum(m, p[dy:dy + z.shape[0], dx:dx + z.shape[1]] - L * d, out=m)
+        if float(np.abs(m - z).max()) < .02: break
+        z = m
+    return G(z, blur)
+def mend(rgb, a, t=.25):
+    """pinholes and a saw-toothed outline in an unmixed sheer layer: refill from inside, redraw the edge as one smooth curve"""
+    from scipy.ndimage import binary_fill_holes
+    solid = binary_fill_holes(cv2.morphologyEx((a > t).astype(np.uint8), cv2.MORPH_CLOSE, E(4)) > 0); S = ss(.32, .68, G(solid.astype(np.float32), 1.9)); core = ((cv2.erode(solid.astype(np.uint8), E(3)) > 0) & (a > t + .08)).astype(np.float32)
+    f = pushpull(np.dstack([rgb, a[..., None]]), core); k = core[..., None]; r = np.dstack([rgb, a[..., None]]) * k + f * (1 - k); return np.clip(r[..., :3], 0, 1), np.clip(r[..., 3], 0, 1) * S
 def index(i, n): return dict(idx=put(i.astype('<u4' if n > 65535 else '<u2')), wide=bool(n > 65535))
 def rings(m):
     cs, _ = cv2.findContours((m > .5).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); c = max(cs, key=cv2.contourArea)[:, 0].astype(np.float64); return (c + .5) / K - .5
@@ -61,8 +76,10 @@ class Atlas:
 
 if __name__ == '__main__':
     B = np.load('out/layer_body2.npy').astype(np.float32); Hd = np.load('out/layer_head2.npy').astype(np.float32)
+    sp = (X1 > 303) & (X1 < 313) & (Y1 > 283) & (Y1 < 293) & (Hd[..., :3].max(2) < .24); Hd[..., 3] *= 1 - np.clip(dil(sp.astype(np.float32), 2), 0, 1) # a stray speck of matte on her right sleeve
     Zb, Zh, Zf = [np.load(f'geo/Z_{n}.npy').astype(np.float32) for n in ('body', 'head', 'front')]
     Nb, Nh, Nf = [np.load(f'geo/N_{n}.npy').astype(np.float32) for n in ('body', 'head', 'front')]
+    Zb = cone(Zb, 1.7); Zh = cone(np.maximum(Zh, Zb + 3), 1.9)
     polys_ = dict(np.load('mask/inner_front.npz')); bbs = np.load('out/int_bbox.npz'); man = dict(unit=1, frame=[W, H], q=Q, parts={}, inner={})
     hh = half(Hd[..., 3])
     # ------------------------------------------------ body with every opening cut
@@ -119,6 +136,7 @@ if __name__ == '__main__':
         n, pb = PC[k]; ck = CROP.get(k, 'shell_' + k); mc = dmeta[ck][1]
         if k in worn: w = np.load(f'out/{worn[k]}.npy').astype(np.float32); sc, sa, sn = w[..., :3], np.clip(w[..., 3], 0, 1), Nf
         else: sc, sa, sn = B[..., :3], np.clip(np.load(f'out/shellmask_{k}.npy').astype(np.float32), 0, 1), Nb
+        if k == 'top': sc, sa = mend(sc, sa)
         if k in SHELL: # one island only: no slivers of whatever the outline also crossed
             nn, lb, st_, _ = cv2.connectedComponentsWithStats((sa > .3).astype(np.uint8)); sa = sa * G(dil((lb == 1 + int(np.argmax(st_[1:, 4]))).astype(np.float32), 3), .8)
         sb = bbox(sa); s1 = (slice(sb[1], sb[3]), slice(sb[0], sb[2])); at.add(k + '/s', sc[s1], sa[s1], (sn if k not in ('sockL', 'sockR') else Nf * .5 + Nb * .5)[s1])
@@ -130,8 +148,9 @@ if __name__ == '__main__':
             if k == 'top': d = np.where(hh > .03, np.minimum(d, 3.0), d)
             zs = Zb + G(d, 1.5)
             if k[:4] in ('sock', 'shoe'): zs = pushpull(np.maximum(Zb + lo, Zf - (0 if k[:4] == 'shoe' else 4)), m) * (1 - m) + np.maximum(Zb + lo, Zf - (0 if k[:4] == 'shoe' else 4)) * m; zs = G(zs, 1.0)
+            zs = cone(zs, 1.7)
         # float relief from the metric crop
-        q = np.load(f'nrm/{ck}_d.npz'); D = q['d']; ca = np.zeros_like(D); yy1, xx1 = mc[1] * K, mc[0] * K; sub = fa[yy1:yy1 + D.shape[0], xx1:xx1 + D.shape[1]]; ca[:sub.shape[0], :sub.shape[1]] = sub; ok = cv2.erode((ca > .95).astype(np.uint8), E(3)).astype(np.float32); md = np.median(D[ok > 0]); zm = np.clip((md - D) * float(q['fx']) / md / K, -70, 70); zm = pushpull(zm, ok) * (1 - ok) + zm * ok; zm = G(zm, 1.6)
+        q = np.load(f'nrm/{ck}_d.npz'); D = q['d']; ca = np.zeros_like(D); yy1, xx1 = mc[1] * K, mc[0] * K; sub = fa[yy1:yy1 + D.shape[0], xx1:xx1 + D.shape[1]]; ca[:sub.shape[0], :sub.shape[1]] = sub; ok = cv2.erode((ca > .95).astype(np.uint8), E(3)).astype(np.float32); md = np.median(D[ok > 0]); zm = np.clip((md - D) * float(q['fx']) / md / K, -70, 70); zm = pushpull(zm, ok) * (1 - ok) + zm * ok; zm = G(cv2.resize(cone(cv2.resize(zm, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA), 2.0, .8), zm.shape[::-1], interpolation=cv2.INTER_LINEAR), 1.2)
         f, P, Qp = field(k); st = 4
         mg = 30 if k == 'skirt' else 16; x0, y0, x1, y1 = pb[0] - mg, pb[1] - mg, pb[2] + mg + 1, pb[3] + mg + 1; gx, gy = np.meshgrid(np.arange(x0, x1, st), np.arange(y0, y1, st)); S2 = f(np.stack([gx.ravel(), gy.ravel()], 1).astype(float)).reshape(*gx.shape, 2).astype(np.float32); S2, n0, n1 = untangle(S2, st)
         fA = cv2.dilate((half(fa) > .004).astype(np.uint8), E(2)).astype(np.float32); sA = cv2.dilate((half(sa) > .004).astype(np.uint8), E(2)).astype(np.float32)

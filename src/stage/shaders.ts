@@ -68,6 +68,20 @@ vec3 irradiance(vec3 n, vec3 w, vec3 v, float shade) {
 float sheen(vec3 n, vec3 v, float p) { vec3 h = normalize(uKeyDir + v); return pow(max(dot(n, h), 0.0), p); }
 `;
 
+/**
+ * Each relief is drawn twice: the solid core writes depth, then the soft fringe is laid over without writing any.
+ * Otherwise a nearly invisible edge pixel would claim its depth and punch a hole into whatever lies behind it.
+ */
+const CUT_GLSL = /* glsl */ `
+void cut(float a) {
+  #ifdef FRINGE
+    if (a < 0.004 || a >= CUT) discard;
+  #else
+    if (a < CUT) discard;
+  #endif
+}
+`;
+
 export const LAYER_VERT = /* glsl */ `
 uniform vec4 uBox;
 uniform vec4 uRect;
@@ -102,13 +116,17 @@ void main() {
 export const BODY_FRAG = /* glsl */ `
 uniform sampler2D map, nmap, uShade;
 uniform float uGloss;
+uniform vec2 uFoot;
 varying vec2 vUv;
 varying vec2 vPx;
 varying vec3 vW;
 ${LIGHT_GLSL}
+${CUT_GLSL}
 void main() {
   vec4 t = texture2D(map, vUv);
-  if (t.a < 0.004) discard;
+  // a foot inside a sock would show beside it once the table turns
+  float a = t.a * (1.0 - smoothstep(1371.0, 1378.0, vPx.y) * (vPx.x < 470.5 ? uFoot.x : uFoot.y));
+  cut(a);
   vec3 c = dec(t.rgb / max(t.a, 1e-3));
   vec3 n = normalize(spinN(unpackN(texture2D(nmap, vUv).xyz)));
   vec3 v = normalize(uEye - vW);
@@ -118,7 +136,7 @@ void main() {
   vec3 o = c * L;
   float hi = sheen(n, v, 22.0) * 0.10 + sheen(n, v, 90.0) * 0.10;
   o += uKeyCol * hi * mix(0.25, 1.0, skin) * uGloss * (1.0 - sh);
-  gl_FragColor = vec4(enc(o * uGlobal) * t.a, t.a);
+  gl_FragColor = vec4(enc(o * uGlobal) * a, a);
 }
 `;
 
@@ -133,6 +151,7 @@ varying vec2 vUv;
 varying vec2 vPx;
 varying vec3 vW;
 ${LIGHT_GLSL}
+${CUT_GLSL}
 const float LU[9] = float[9](149.4, 145.6, 142.6, 140.7, 139.9, 140.2, 141.9, 144.8, 148.6);
 const float LD[9] = float[9](149.4, 150.7, 151.9, 152.3, 151.6, 150.1, 149.1, 148.6, 148.6);
 const float RU[9] = float[9](141.2, 136.5, 132.3, 129.6, 128.2, 127.6, 128.0, 128.9, 130.0);
@@ -161,6 +180,13 @@ vec2 eye(vec2 p, float x0, float x1, bool left, float blink, vec2 gaze) {
   }
   return p;
 }
+const vec2 TUCK[12] = vec2[12](vec2(545.0, 256.0), vec2(556.0, 264.5), vec2(560.0, 267.0), vec2(564.0, 269.5), vec2(568.0, 271.3), vec2(572.0, 272.8), vec2(580.0, 274.6), vec2(588.0, 277.0), vec2(596.0, 278.6), vec2(604.0, 279.6), vec2(614.0, 281.2), vec2(626.0, 283.4));
+float tucked(vec2 p) {
+  if (p.x < 553.0 || p.y < 262.0) return 1.0;
+  float y = TUCK[11].y;
+  for (int i = 0; i < 11; i++) if (p.x >= TUCK[i].x && p.x < TUCK[i + 1].x) y = mix(TUCK[i].y, TUCK[i + 1].y, (p.x - TUCK[i].x) / (TUCK[i + 1].x - TUCK[i].x));
+  return 1.0 - smoothstep(-0.3, 1.1, p.y - y) * smoothstep(553.0, 558.0, p.x);
+}
 void main() {
   vec2 p = vPx;
   if (p.y > 118.0 && p.y < 160.0) {
@@ -172,9 +198,10 @@ void main() {
   p += uSmile * (sa * vec2(0.55, 1.25) + sb * vec2(-0.55, 1.35));
   vec2 uv = uRect.xy + (p - uBox.xy) / (uBox.zw - uBox.xy) * (uRect.zw - uRect.xy);
   vec4 t = texture2D(map, uv);
-  t.a = texture2D(map, vUv).a;
-  if (t.a < 0.004) discard;
-  vec3 c = dec(t.rgb / max(texture2D(map, uv).a, 1e-3));
+  vec3 c = dec(t.rgb / max(t.a, 1e-3));
+  // on her left the hair falls behind the shoulder: it stops at the contour it was painted against
+  t.a = texture2D(map, vUv).a * tucked(vPx);
+  cut(t.a);
   vec2 ch1 = (vPx - vec2(432.0, 168.0)) / vec2(15.0, 11.0), ch2 = (vPx - vec2(511.0, 155.0)) / vec2(16.0, 12.0);
   float flush = uBlush * (exp(-dot(ch1, ch1)) + exp(-dot(ch2, ch2)));
   c *= mix(vec3(1.0), vec3(1.06, 0.80, 0.82), flush);
@@ -229,6 +256,11 @@ void main() {
   vN = normalize(mat3(modelMatrix) * vec3(normal.x, -normal.y, normal.z));
   gl_Position = projectionMatrix * viewMatrix * w;
 }
+`;
+export const LID_VERT = /* glsl */ `
+${RIG_GLSL}
+${PLACE_GLSL}
+void main() { gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(place(rig(position)), 1.0); }
 `;
 export const WALL_FRAG = /* glsl */ `
 varying vec2 vEdge;
@@ -291,18 +323,21 @@ void main() {
 export const PART_FRAG = /* glsl */ `
 uniform sampler2D map, nmap, uShade;
 uniform vec4 uSeatRect, uFloatRect;
-uniform float uMorph, uCross, uAlpha, uHot, uCloth, uLift;
+uniform float uMorph, uCross, uAlpha, uHot, uCloth, uLift, uHide;
 uniform mat3 uRot;
 varying vec2 vSeatUv, vFloatUv;
 varying vec2 vPx;
 varying vec3 vW;
 varying float vDrape;
 ${LIGHT_GLSL}
+${CUT_GLSL}
 void main() {
   vec4 s = texture2D(map, clamp(vSeatUv, uSeatRect.xy, uSeatRect.zw));
   vec4 f = texture2D(map, clamp(vFloatUv, uFloatRect.xy, uFloatRect.zw));
   vec4 t = mix(s, f, uCross);
-  if (t.a < 0.004) discard;
+  float a = t.a * (1.0 - uHide * smoothstep(1514.0, 1530.0, vPx.y));
+  cut(a);
+  a *= uAlpha;
   vec3 c = dec(t.rgb / max(t.a, 1e-3));
   vec3 ns = unpackN(texture2D(nmap, vSeatUv).xyz), nf = unpackN(texture2D(nmap, vFloatUv).xyz);
   // the part turns in plate space, where y points down
@@ -316,7 +351,6 @@ void main() {
   o += uKeyCol * (sheen(n, v, 22.0) * 0.10 + sheen(n, v, 90.0) * 0.12) * (1.0 - uCloth) * smoothstep(0.0, 0.2, c.r);
   float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.0);
   o += uHot * vec3(0.95, 0.42, 0.46) * (0.035 + 0.55 * edge);
-  float a = t.a * uAlpha;
   gl_FragColor = vec4(enc(o * uGlobal) * a, a);
 }
 `;

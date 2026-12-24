@@ -1,6 +1,6 @@
 import {
-  BufferAttribute, BufferGeometry, Camera, DepthTexture, HalfFloatType, LinearFilter, Mesh, NoBlending, RGBAFormat, Scene, ShaderMaterial,
-  UnsignedByteType, UnsignedIntType, Vector2, WebGLRenderTarget, type IUniform, type Texture, type TextureDataType, type WebGLRenderer,
+  BufferAttribute, BufferGeometry, Camera, HalfFloatType, LinearFilter, Mesh, NoBlending, RGBAFormat, Scene, ShaderMaterial,
+  UnsignedByteType, Vector2, WebGLRenderTarget, type IUniform, type Texture, type TextureDataType, type WebGLRenderer,
 } from 'three';
 import { GAMMA_GLSL } from './shaders';
 
@@ -30,17 +30,17 @@ export class Post {
   private readonly mFinal: ShaderMaterial;
   private aspect = 1;
 
-  constructor(private readonly gl: WebGLRenderer) {
+  constructor(private readonly gl: WebGLRenderer, samples: number) {
     const type: TextureDataType = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float') ? HalfFloatType : UnsignedByteType;
     const rt = (t: TextureDataType, depth: boolean) => {
-      const r = new WebGLRenderTarget(4, 4, { type: t, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: depth, generateMipmaps: false });
+      const r = new WebGLRenderTarget(4, 4, { type: t, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: depth, stencilBuffer: depth, generateMipmaps: false });
       return r;
     };
     this.back = rt(type, true); this.backB = rt(type, false);
     this.refl = rt(UnsignedByteType, true);
     this.shade = rt(UnsignedByteType, false); this.shadeB = rt(UnsignedByteType, false);
     this.main = rt(type, true);
-    this.main.depthTexture = new DepthTexture(4, 4, UnsignedIntType);
+    this.main.samples = samples;
     this.shade.setSize(236, 418); this.shadeB.setSize(236, 418);
     for (let i = 0; i < LEVELS; i++) { this.down.push(rt(type, false)); this.up.push(rt(type, false)); }
 
@@ -120,7 +120,7 @@ export class Post {
   private pass(m: ShaderMaterial, target: WebGLRenderTarget | null, clear = false): void {
     this.quad.material = m;
     this.gl.setRenderTarget(target);
-    if (clear) this.gl.clear(true, true, false);
+    if (clear) this.gl.clear(true, true, true);
     this.gl.render(this.scene, this.cam);
   }
 

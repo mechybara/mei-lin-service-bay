@@ -1,11 +1,12 @@
 import {
-  BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Matrix3, Mesh, NoBlending, OneFactor,
-  OneMinusSrcAlphaFactor, MaxEquation, Scene, ShaderMaterial, Texture, Vector2, Vector3, Vector4, type IUniform,
+  AlwaysStencilFunc, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, EqualStencilFunc, Group, KeepStencilOp, Matrix3, Mesh,
+  NoBlending, OneFactor, OneMinusSrcAlphaFactor, MaxEquation, ReplaceStencilOp, Scene, ShaderMaterial, ShapeUtils, Texture, Vector2,
+  Vector3, Vector4, type IUniform,
 } from 'three';
 import type { MeiAssets, OpeningId, PartId } from '../assets';
 import { pxToWorld } from './frame';
 import {
-  BODY_FRAG, HEAD_FRAG, INNER_FRAG, LAYER_VERT, PART_FRAG, PART_VERT, SHADOW_FRAG, SHADOW_VERT, WALL_FRAG, WALL_VERT,
+  BODY_FRAG, HEAD_FRAG, INNER_FRAG, LAYER_VERT, LID_VERT, PART_FRAG, PART_VERT, SHADOW_FRAG, SHADOW_VERT, WALL_FRAG, WALL_VERT,
 } from './shaders';
 
 export const PARTS: PartId[] = [
@@ -18,6 +19,16 @@ const SEAT_ORDER: Record<PartId, number> = {
   sockL: 20, sockR: 20, shoeL: 21, shoeR: 21, skirt: 22, top: 23,
 };
 const HEAD_ORDER = 30;
+/**
+ * Worn layers never swap places, but their reliefs graze each other. Each layer is pulled a little further forward in
+ * depth only (not in position), so what lies over what is decided by the outfit and never by noise in the relief.
+ */
+const BIAS: Record<PartId, number> = {
+  faL: 0.05, faR: 0.05, shL: 0.05, shR: 0.05, soL: 0.05, soR: 0.05, hiL: 0.05, hiR: 0.05, port: 0.05,
+  sockL: 0.24, sockR: 0.24, shoeL: 0.48, shoeR: 0.48, skirt: 0.2, top: 0.24,
+};
+const HEAD_BIAS = 0.4;
+const FRONT_BIAS = 0.5;
 
 /** objects drawn into the wet-floor reflection */
 export const REFLECT_LAYER = 1;
@@ -32,6 +43,15 @@ const premultiplied = {
   blendDst: OneMinusSrcAlphaFactor,
   side: DoubleSide,
 } as const;
+
+/** solid core first, soft fringe second, on the same vertices */
+function split(geo: BufferGeometry, cut: number, make: (defines: Record<string, string>, depthWrite: boolean) => ShaderMaterial): Mesh {
+  if (!geo.groups.length) { geo.addGroup(0, geo.index!.count, 0); geo.addGroup(0, geo.index!.count, 1); }
+  const CUT = cut.toFixed(2);
+  const m = new Mesh(geo, [make({ CUT }, true), make({ CUT, FRINGE: '' }, false)]);
+  m.frustumCulled = false;
+  return m;
+}
 
 export class PartMesh {
   readonly seatMesh: Mesh;
@@ -88,21 +108,23 @@ export class PartMesh {
       uSeatBox: u(new Vector4(...p.seatBox)), uSeatRect: u(new Vector4(...p.seatUV)),
       uFloatBox: u(new Vector4(...p.floatBox)), uFloatRect: u(new Vector4(...p.floatUV)),
       uFloatC: u(new Vector2(...p.floatC)),
-      uMorph: u(0), uCross: u(0), uScale: u(this.scale), uBias: u(id === 'top' ? 0.02 : 0.03), uSoft: u(this.cloth),
+      uMorph: u(0), uCross: u(0), uScale: u(this.scale), uBias: u(BIAS[id]), uSoft: u(this.cloth),
       uFlutter: u(0), uPos: u(this.pos), uGive: u(this.give), uVel: u(this.vel), uRot: u(this.rot),
-      uHot: u(0), uCloth: u(this.cloth > 0 ? 1 : 0), uLift: u(0), uCast: u(0),
+      uHot: u(0), uCloth: u(this.cloth > 0 ? 1 : 0), uLift: u(0), uCast: u(0), uHide: u(0),
     };
-    const material = (alpha: IUniform<number>) => new ShaderMaterial({
-      vertexShader: PART_VERT, fragmentShader: PART_FRAG, uniforms: { ...shared, ...this.own, uAlpha: alpha }, ...premultiplied,
-    });
-    this.seatMesh = new Mesh(geo, material(this.seatAlpha));
-    this.frontMesh = new Mesh(geo, material(this.frontAlpha));
+    const mesh = (alpha: IUniform<number>) => split(geo, id === 'top' ? 0.26 : 0.6, (defines, depthWrite) => new ShaderMaterial({
+      vertexShader: PART_VERT, fragmentShader: PART_FRAG, uniforms: { ...shared, ...this.own, uAlpha: alpha }, defines, ...premultiplied, depthWrite,
+    }));
+    this.seatMesh = mesh(this.seatAlpha);
+    this.frontMesh = mesh(this.frontAlpha);
     this.seatMesh.renderOrder = SEAT_ORDER[id];
-    this.shadowMesh = new Mesh(geo, new ShaderMaterial({
+    const plain = geo.clone();
+    plain.clearGroups();
+    this.shadowMesh = new Mesh(plain, new ShaderMaterial({
       vertexShader: SHADOW_VERT, fragmentShader: SHADOW_FRAG, uniforms: this.own, depthTest: false, depthWrite: false,
       transparent: true, blending: CustomBlending, blendEquation: MaxEquation, blendSrc: OneFactor, blendDst: OneFactor, side: DoubleSide,
     }));
-    for (const m of [this.seatMesh, this.frontMesh, this.shadowMesh]) m.frustumCulled = false;
+    this.shadowMesh.frustumCulled = false;
     if (/^(shoe|sock|sh[LR])/.test(id)) { this.seatMesh.layers.enable(REFLECT_LAYER); this.frontMesh.layers.enable(REFLECT_LAYER); }
 
     // a thinned cloud of solid vertices is enough for touch: the nearest projected point wins
@@ -120,6 +142,12 @@ export class PartMesh {
   }
 
   get detached(): boolean { return this.morph > 0.5; }
+
+  /** 1 while worn, gone after the first few pixels of travel */
+  get worn(): number { return Math.max(0, 1 - (this.pos.length() + this.give.length()) / 10 - this.morph * 20); }
+
+  /** hides what is inside another worn part */
+  set hidden(v: number) { this.own.uHide.value = v; }
 
   /** a point given in the part's own float coordinates, on the front plate */
   floatPoint(x: number, y: number, z: number, out: Vector3): Vector3 {
@@ -161,7 +189,7 @@ export class PartMesh {
     this.own.uFlutter.value = this.flutter;
     const lift = Math.max(0, this.pos.z + this.give.z);
     this.own.uLift.value = Math.min(1, lift / 12);
-    this.own.uBias.value = this.front > 0 ? 0.02 + 0.03 * this.front : this.id === 'top' ? 0.02 : 0.03;
+    this.own.uBias.value = BIAS[this.id] + (FRONT_BIAS - BIAS[this.id]) * this.front;
     // no shadow while seated (it is painted in), strongest just off the skin, gone once the part is far
     const h = lift + Math.hypot(this.pos.x, this.pos.y) * 0.12;
     this.own.uCast.value = Math.min(1, h / 9) * Math.exp(-h / 95) * 0.95;
@@ -203,7 +231,23 @@ function wallGeometry(rim: Int16Array): BufferGeometry {
   return g;
 }
 
-interface Opening { inner: Mesh; wall: Mesh; power: IUniform<number>; lamps: number[]; centre: Vector3 }
+/** the opening itself as a lid: marks where a cavity may be seen, a hair wider than the cut so its soft edge has something behind it */
+function lidGeometry(rim: Int16Array): BufferGeometry {
+  const n = rim.length / 3, p: Vector2[] = [];
+  for (let i = 0; i < n; i++) p.push(new Vector2(rim[i * 3] / 16, rim[i * 3 + 1] / 16));
+  const flip = ShapeUtils.area(p) > 0 ? 1 : -1;
+  const pos = new Float32Array(n * 3);
+  p.forEach((q, i) => {
+    const a = p[(i + n - 1) % n], b = p[(i + 1) % n], l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    pos.set([q.x + ((b.y - a.y) / l) * 1.4 * flip, q.y - ((b.x - a.x) / l) * 1.4 * flip, rim[i * 3 + 2] / 16], i * 3);
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setIndex(ShapeUtils.triangulateShape(p, []).flat());
+  return g;
+}
+
+interface Opening { inner: Mesh; wall: Mesh; lid: Mesh; power: IUniform<number>; lamps: number[]; centre: Vector3 }
 
 /** Mei: two relief layers, nine cavities and fifteen parts, all standing on one turntable */
 export class Figure {
@@ -226,34 +270,41 @@ export class Figure {
   };
   readonly face = { uBlink: u(0), uSmile: u(0), uBlush: u(0), uGaze: u(new Vector2()) };
 
+  private readonly foot = u(new Vector2());
   private readonly lampPx: { p: Vector3; opening: OpeningId }[] = [];
 
   constructor(assets: MeiAssets) {
     const { man, tex } = assets;
-    const layer = (info: { box: [number, number, number, number]; pos: [number, number] } & Parameters<MeiAssets['index']>[0], frag: string, map: Texture, nmap: Texture, rect: Vector4, extra: Uniforms, defines: Record<string, string> = {}, opaque = false) => {
+    const layer = (info: { box: [number, number, number, number]; pos: [number, number] } & Parameters<MeiAssets['index']>[0], frag: string, map: Texture, nmap: Texture, rect: Vector4, extra: Uniforms, opts: { bias?: number; head?: boolean; through?: object } = {}) => {
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(assets.i16(info.pos), 3));
       g.setIndex(new BufferAttribute(assets.index(info), 1));
-      const m = new Mesh(g, new ShaderMaterial({
-        vertexShader: LAYER_VERT, fragmentShader: frag, defines,
-        uniforms: { ...this.shared, map: u(map), nmap: u(nmap), uBox: u(new Vector4(...info.box)), uRect: u(rect), uBias: u(0), ...extra },
-        ...(opaque ? { blending: NoBlending, side: DoubleSide } : premultiplied),
-      }));
+      const uniforms = { ...this.shared, map: u(map), nmap: u(nmap), uBox: u(new Vector4(...info.box)), uRect: u(rect), uBias: u(opts.bias ?? 0), ...extra };
+      const m = opts.through
+        ? new Mesh(g, new ShaderMaterial({ vertexShader: LAYER_VERT, fragmentShader: frag, uniforms, blending: NoBlending, side: DoubleSide, ...opts.through }))
+        : split(g, 0.6, (defines, depthWrite) => new ShaderMaterial({ vertexShader: LAYER_VERT, fragmentShader: frag, uniforms, defines: opts.head ? { ...defines, HEAD: '' } : defines, ...premultiplied, depthWrite }));
       m.frustumCulled = false;
       this.root.add(m);
       return m;
     };
     const full = new Vector4(0, 0, 1, 1);
 
-    for (const k of OPENINGS) {
+    OPENINGS.forEach((k, n) => {
       const info = man.inner[k];
       const power = u(0);
-      const inner = layer(info, INNER_FRAG, tex.inner, tex.innerN, new Vector4(...info.uv), { uPower: power }, {}, true);
+      const through = { stencilWrite: true, stencilRef: n + 1, stencilFunc: EqualStencilFunc, stencilZPass: KeepStencilOp };
+      const inner = layer(info, INNER_FRAG, tex.inner, tex.innerN, new Vector4(...info.uv), { uPower: power }, { through });
       inner.renderOrder = 10;
-      const wall = new Mesh(wallGeometry(assets.i16(info.rim)), new ShaderMaterial({ vertexShader: WALL_VERT, fragmentShader: WALL_FRAG, uniforms: this.shared, side: DoubleSide, blending: NoBlending }));
+      const wall = new Mesh(wallGeometry(assets.i16(info.rim)), new ShaderMaterial({ vertexShader: WALL_VERT, fragmentShader: WALL_FRAG, uniforms: this.shared, side: DoubleSide, blending: NoBlending, ...through }));
       wall.renderOrder = 11;
-      wall.frustumCulled = false;
-      this.root.add(wall);
+      const lid = new Mesh(lidGeometry(assets.i16(info.rim)), new ShaderMaterial({
+        vertexShader: LID_VERT, fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', uniforms: this.shared, side: DoubleSide, colorWrite: false, depthWrite: false,
+        stencilWrite: true, stencilRef: n + 1, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp,
+      }));
+      // an arm can swing in front of the torso, never the other way round
+      lid.renderOrder = k === 'port' ? 8 : 9;
+      wall.frustumCulled = lid.frustumCulled = false;
+      this.root.add(wall, lid);
       const pos = assets.i16(info.pos);
       const lamps: number[] = [];
       for (const [lx, ly] of info.leds) {
@@ -263,16 +314,15 @@ export class Figure {
         this.lampPx.push({ p: new Vector3(lx, ly, z + 7), opening: k });
       }
       const b = info.box;
-      this.openings[k] = { inner, wall, power, lamps, centre: new Vector3((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 20) };
-      if (/^sh[LR]/.test(k)) { inner.layers.enable(REFLECT_LAYER); wall.layers.enable(REFLECT_LAYER); }
-    }
+      this.openings[k] = { inner, wall, lid, power, lamps, centre: new Vector3((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 20) };
+      if (/^sh[LR]/.test(k)) for (const m of [inner, wall, lid]) m.layers.enable(REFLECT_LAYER);
+    });
 
-    this.body = layer(man.body, BODY_FRAG, tex.body, tex.bodyN, full, { uGloss: u(1) });
+    this.body = layer(man.body, BODY_FRAG, tex.body, tex.bodyN, full, { uGloss: u(1), uFoot: this.foot });
     this.body.renderOrder = 12;
     this.body.layers.enable(REFLECT_LAYER);
-    this.head = layer(man.head, HEAD_FRAG, tex.head, tex.headN, full, { ...this.face }, { HEAD: '' });
+    this.head = layer(man.head, HEAD_FRAG, tex.head, tex.headN, full, { ...this.face }, { head: true, bias: HEAD_BIAS });
     this.head.renderOrder = HEAD_ORDER;
-    (this.head.material as ShaderMaterial).uniforms.uBias.value = 0.025;
 
     for (const id of PARTS) {
       const p = new PartMesh(id, assets, this.shared);
@@ -287,13 +337,16 @@ export class Figure {
     this.root.rotation.y = spin;
     const c = Math.cos(spin), s = Math.sin(spin);
     this.shared.uSpin.value.set(c, s);
+    const { sockL, sockR, shoeL, shoeR } = this.parts;
+    this.foot.value.set(sockL.worn, sockR.worn);
+    sockL.hidden = Math.min(sockL.worn, shoeL.worn);
+    sockR.hidden = Math.min(sockR.worn, shoeR.worn);
     for (const id of PARTS) this.parts[id].sync();
     for (const k of OPENINGS) {
       const o = this.openings[k];
       const p = this.parts[k];
       const open = p.morph > 0 || p.pos.lengthSq() > 0.5 || p.give.lengthSq() > 0.5;
-      o.inner.visible = open;
-      o.wall.visible = open;
+      o.inner.visible = o.wall.visible = o.lid.visible = open;
     }
     const v = new Vector3();
     this.lampPx.forEach(({ p, opening }, i) => {
