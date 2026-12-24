@@ -61,6 +61,8 @@ export class App {
   private mode: Mode = 'idle';
   private readonly touches = new Map<number, { x: number; y: number }>();
   private from = { x: 0, y: 0, t: 0 };
+  /** what was chosen before this finger came down */
+  private chosen: PartId | null = null;
   private pinch = { d: 1, x: 0, y: 0 };
   private hoverAt: { x: number; y: number } | null = null;
   private lastTap = 0;
@@ -198,7 +200,8 @@ export class App {
       this.touches.set(e.pointerId, p);
       this.sheet.expand(false);
       if (this.touches.size === 2) {
-        this.service.release();
+        // the first finger may have come down on a part: two of them mean closer, not that part
+        this.service.release(); this.service.setFocus(this.chosen);
         const [a, b] = [...this.touches.values()];
         this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         this.mode = 'pinch';
@@ -207,6 +210,7 @@ export class App {
       if (this.touches.size > 2) return;
       this.from = { ...p, t: e.timeStamp };
       this.spinV = 0;
+      this.chosen = this.service.focus;
       this.mode = this.service.down(p.x, p.y, e.pointerType === 'mouse' ? 5 : 20, e.timeStamp);
       if (this.mode === 'table' && this.service.hover) this.service.setHover(null);
       this.cursor();

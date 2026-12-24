@@ -19,7 +19,7 @@ export const launch = (opts = {}) => chromium.launch({ executablePath: CHROME, a
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** one visit. Everything the page asks for, says and complains about is kept */
-export async function visit(browser, url, { w = 1280, h = 800, dpr = 0.35, aa = 0, scale = 1, touch = false, reduced = false, probe = true, context = {}, init } = {}) {
+export async function visit(browser, url, { w = 1280, h = 800, dpr = 0.35, aa = 0, scale = 1, touch = false, reduced = false, probe = true, context = {}, init, before } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? 'reduce' : 'no-preference', ...context });
   const page = await ctx.newPage();
   const requests = [], errors = [];
@@ -33,6 +33,7 @@ export async function visit(browser, url, { w = 1280, h = 800, dpr = 0.35, aa = 
     new MutationObserver(() => { const t = document.querySelector('p.sr')?.textContent; if (t && window.lines.at(-1) !== t) window.lines.push(t); }).observe(document, { childList: true, subtree: true, characterData: true });
   });
   if (init) await page.addInitScript(init);
+  await before?.(page);
   await page.goto(`${url}${probe ? `?probe&dpr=${dpr}&aa=${aa}` : ''}`);
   const cdp = touch ? await ctx.newCDPSession(page) : null;
 

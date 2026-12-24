@@ -195,10 +195,14 @@ test('the same work with fingers, on a phone', { timeout: 600000 }, async (t) =>
     assert.equal((await v.state()).stage, 1);
   });
 
-  await step('two fingers come closer', async () => {
+  await step('two fingers come closer, and choose nothing', async () => {
     await v.calm();
-    const { scale } = await v.state();
+    const { scale } = await v.state(), chosen = await v.page.textContent('.sheet h2');
+    // the first finger lands on the panel
+    assert.ok(await v.hit({ x: 150, y: 420 }));
     await v.pinch({ x: 195, y: 420 }, 90, 220);
+    await wait(400);
+    assert.equal(await v.page.textContent('.sheet h2'), chosen);
     await v.until((s) => window.probe.state().scale > s * 1.5, scale);
     assert.equal((await v.state()).off.length, 4);
     await v.page.click('text=face front');
