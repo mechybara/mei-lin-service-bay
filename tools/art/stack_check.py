@@ -1,9 +1,9 @@
 from compose import *
 L=lambda n:np.load(f'out/{n}.npy').astype(np.float32); dk=np.array([0.05,0.055,0.07],np.float32)
-B,Hd,T,S=L('layer_body2'),L('layer_head2'),L('worn_top'),L('worn_skirt'); so=[L('worn_fullsock'+s) for s in 'LR']; sh=[L('worn_shoe'+s) for s in 'LR']
+B,Hd,T,S=L('layer_body2'),L('layer_head2'),L('worn_top2'),L('worn_skirt'); so=[L('worn_fullsock'+s) for s in 'LR']; sh=[L('worn_shoe'+s) for s in 'LR']
 ov=lambda q,l,a=1.0:q*(1-l[...,3:]*a)+l[...,:3]*l[...,3:]*a
 # extension of the hair below the shoulder line sits behind the body
-line=np.interp((np.arange(W*K)+.5)/K-.5,[545,558,566,577,590,606,622],[222,236,250,266,271.5,278.6,282.5])[None]; beh=((X1>566)&(X1<622)&(Y1>line)); H_=Hd.copy(); H_[...,3]*=~(beh&(B[...,3]>0.5))
+line=np.interp((np.arange(W*K)+.5)/K-.5,[545,556,560,564,568,572,580,588,596,604,614,624],[256,264.5,267,269.5,271.3,272.8,274.6,277,278.6,279.6,281.2,283])[None]; beh=((X1>562)&(X1<622)&(Y1>line)); H_=Hd.copy(); H_[...,3]*=~(beh&(B[...,3]>0.5))
 z=np.zeros((H*K,W*K,3),np.float32)+dk; legs=B; q0=ov(z,B)
 for l in so+sh+[S]: q0=ov(q0,l)
 a_=ov(ov(q0,T),H_); b_=ov(ov(q0,H_),T); Fr,aF=fg('front'),alpha2('front'); ref=Fr*aF[...,None]+dk*(1-aF[...,None])

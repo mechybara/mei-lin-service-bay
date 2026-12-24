@@ -8,7 +8,7 @@ if __name__=='__main__':
     # smooth body outline where it was drawn by hand
     q=G(((X1>284)&(X1<336)&(Y1>270)&(Y1<334)).astype(np.float32),6); B[...,3]=B[...,3]*(1-q)+G(B[...,3],1.3)*q
     # her left-side hair continues down behind the shoulder
-    xs=np.arange(W*K); line=np.interp((xs+.5)/K-.5,[545,558,566,577,590,606,622],[222,236,250,266,271.5,278.6,282.5]); src=2*line[None]-Y1; dep=(Y1-line[None]); z=(X1>556)&(X1<612)&(dep>-1.0)&(dep<16); my=((src+.5)*K-.5).astype(np.float32); R=cv2.remap(Hd,X2,my,cv2.INTER_LINEAR); fz=G(z.astype(np.float32),1.0)*(dep>-1.5); R[...,3]*=np.clip(1-(dep-10)/6,0,1); t=fz[...,None]; Hx=Hd*(1-t)+np.dstack([R[...,:3],np.maximum(R[...,3],Hd[...,3])])*t
+    xs=np.arange(W*K); line=np.interp((xs+.5)/K-.5,[545,556,560,564,568,572,580,588,596,604,614,624],[256,264.5,267,269.5,271.3,272.8,274.6,277,278.6,279.6,281.2,283]); src=2*line[None]-Y1; dep=(Y1-line[None]); z=(X1>564)&(X1<612)&(dep>-1.0)&(dep<16); my=((src+.5)*K-.5).astype(np.float32); R=cv2.remap(Hd,X2,my,cv2.INTER_LINEAR); fz=G(z.astype(np.float32),1.0)*(dep>-1.5); R[...,3]*=np.clip(1-(dep-10)/6,0,1); t=fz[...,None]; Hx=Hd*(1-t)+np.dstack([R[...,:3],np.maximum(R[...,3],Hd[...,3])])*t
     np.save('out/layer_head2.npy',Hx.astype(np.float16)); np.save('out/layer_body2.npy',B.astype(np.float16)); hx=half(Hx[...,3])
     er=lambda m,r:cv2.erode((m>0.94).astype(np.uint8),E(r)).astype(np.float32)
     mh=er(hh,3); zh=pushpull(Z,mh); s=G(mh,1.2)*mh; zh=G(Z*s+zh*(1-s),0.9)
@@ -20,7 +20,7 @@ if __name__=='__main__':
     r=harmonic(np.repeat(cv2.resize((Z-gd)[...,None]*mb[...,None],(W*K,H*K),interpolation=cv2.INTER_NEAREST)[...,None],3,2).astype(np.float32),cv2.resize(mb,(W*K,H*K),interpolation=cv2.INTER_NEAREST))[...,0]; r=half(r); zb=gd+r
     s=G(mb,1.2)*mb; zb=G(Z*s+zb*(1-s),1.4)
     # keep a real gap between the layers so nothing fights for depth
-    ov=(hh>0.05)&(hb>0.05); line1=np.interp(xx[0],[545,558,566,577,590,606,622],[222,236,250,266,271.5,278.6,282.5])[None]; tuck=(xx>566)&(yy>line1+0.5)&(hx>0.02)
+    ov=(hh>0.05)&(hb>0.05); line1=np.interp(xx[0],[545,556,560,564,568,572,580,588,596,604,614,624],[256,264.5,267,269.5,271.3,272.8,274.6,277,278.6,279.6,281.2,283])[None]; tuck=(xx>562)&(yy>line1+0.5)&(hx>0.02)
     hid=G(((hh>0.6)&~tuck).astype(np.float32),2.5); zb=zb-np.maximum(zb-(zh-6),0)*ss(0.25,0.95,hid); zb=G(zb,0.8)*(hid>0.02)+zb*(hid<=0.02)
     need=np.maximum(0,2.5-(zh-zb))*(ov&~tuck); zh=zh+np.maximum(G(cv2.dilate(need.astype(np.float32),E(3)),2.5),need)
     down=np.maximum(0,(zh-zb)+7)*tuck; zh=zh-np.maximum(G(cv2.dilate(down.astype(np.float32),E(2)),1.2)*(yy>line1-3),down); right=tuck; ov=ov|tuck
