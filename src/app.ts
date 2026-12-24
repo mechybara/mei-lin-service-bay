@@ -327,7 +327,8 @@ export class App {
   private advance(dt: number): void {
     const st = this.stage, s = this.service, { view, life, figure } = st;
     this.rise();
-    if (this.wokeUI && this.pendingMove >= 0) { this.pendingMove -= dt; if (this.pendingMove < 0 && !this.userOverview) s.settle(false); }
+    // the picture never moves under a hand that is holding something
+    if (this.wokeUI && this.pendingMove >= 0 && !s.holding) { this.pendingMove -= dt; if (this.pendingMove < 0 && !this.userOverview) s.settle(false); }
     s.update(dt, st.time, performance.now());
 
     // she watches the work, unless she has just been asked for something out of turn; then she looks at you

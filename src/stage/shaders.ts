@@ -270,17 +270,21 @@ varying vec3 vW;
 varying vec3 vN;
 ${LIGHT_GLSL}
 void main() {
-  float d = vEdge.x;
+  // from straight ahead the wall is seen edge on and is thinner than a pixel. One sample of it would be a bright dot:
+  // what such a pixel holds is a sliver of the light stripes and mostly the dark below them
+  float slope = fwidth(vEdge.x), thin = min(1.0, 7.0 / max(slope, 0.001));
+  if (slope > 110.0) discard;
+  float d = clamp(vEdge.x, 0.0, 30.0);
   vec3 skin = vec3(0.62, 0.33, 0.23), foam = vec3(0.70, 0.62, 0.60), steel = vec3(0.30, 0.29, 0.32), dark = vec3(0.020, 0.016, 0.022);
-  float w = fwidth(d) + 0.05;
+  float w = slope + 0.05;
   vec3 c = mix(skin, foam, smoothstep(3.6 - w, 3.6 + w, d));
   c = mix(c, steel, smoothstep(4.8 - w, 4.8 + w, d));
-  c = mix(c, dark, smoothstep(6.6 - w, 8.4 + w, d));
+  c = mix(dark, mix(c, dark, smoothstep(6.6 - w, 8.4 + w, d)), thin * thin);
   vec3 n = normalize(vN);
   vec3 v = normalize(uEye - vW);
   vec3 L = irradiance(n, vW, v, 0.25);
   vec3 o = c * L * (1.0 - 0.75 * smoothstep(2.0, 16.0, d));
-  o += uKeyCol * sheen(n, v, 30.0) * 0.4 * smoothstep(4.6, 5.0, d) * (1.0 - smoothstep(6.4, 7.0, d));
+  o += uKeyCol * sheen(n, v, 30.0) * 0.4 * thin * thin * smoothstep(4.6, 5.0, d) * (1.0 - smoothstep(6.4, 7.0, d));
   gl_FragColor = vec4(enc(o * uGlobal), 1.0);
 }
 `;

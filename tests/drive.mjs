@@ -1,5 +1,6 @@
 // hands for the tests, the screenshots and the walkthrough: opens the built site and moves a mouse or fingers over it
 import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
@@ -9,7 +10,7 @@ const CHROME = process.env.CHROME ?? ['/usr/local/bin/google-chrome', '/usr/bin/
 const SOFT = process.env.GPU ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
 export async function serve() {
-  const s = await preview({ preview: { port: 4180, strictPort: false }, logLevel: 'error' });
+  const s = await preview({ root: fileURLToPath(new URL('..', import.meta.url)), preview: { port: 4180, strictPort: false }, logLevel: 'error' });
   return { url: s.resolvedUrls.local[0], close: () => s.close() };
 }
 
