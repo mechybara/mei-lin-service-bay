@@ -20,6 +20,8 @@ export function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
 export interface Desk {
   key: number; amb: number; rim: number; face: number;
   arm: number; armY: number;
+  /** height the key light is centred on */
+  pool: number;
   tube: number; bench: number; ring: number;
   /** 0 clinical, 1 the way the room feels when she trusts you */
   warm: number;
@@ -32,7 +34,7 @@ export class Stage {
   readonly figure: Figure;
   readonly bay: Bay;
   readonly post: Post;
-  readonly desk: Desk = { key: 1, amb: 1, rim: 1, face: 1, arm: 1, armY: 8, tube: 1, bench: 1, ring: 1, warm: 0, fade: 1 };
+  readonly desk: Desk = { key: 1, amb: 1, rim: 1, face: 1, arm: 1, armY: 8, pool: 12, tube: 1, bench: 1, ring: 1, warm: 0, fade: 1 };
   time = 0;
 
   private readonly scene = new Scene();
@@ -69,6 +71,7 @@ export class Stage {
     s.uRimR.value.set(1.0, 0.60 - 0.04 * w, 0.40 - 0.06 * w).multiplyScalar(0.80 * d.rim * d.bench);
     s.uArmCol.value.set(0.36, 0.265, 0.25).multiplyScalar(d.arm);
     s.uArmY.value = d.armY;
+    s.uKeyPool.value.x = d.pool;
     s.uFaceFill.value = 0.13 * d.face;
     s.uEye.value.copy(this.view.camera.position);
     b.uKey.value = d.key; b.uKeyTint.value.set(1, 0.93 - 0.03 * w, 0.90 - 0.09 * w);

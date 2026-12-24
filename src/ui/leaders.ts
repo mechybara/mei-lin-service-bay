@@ -1,0 +1,129 @@
+import { Vector3 } from 'three';
+import type { PartId } from '../assets';
+import { SHEETS } from '../service/parts';
+import { NAMES, stageOf } from '../service/rules';
+import type { Service } from '../service/service';
+import { PARTS } from '../stage/figure';
+import type { Stage } from '../stage/stage';
+import { flag, svg } from './dom';
+
+interface P2 { x: number; y: number; z: number }
+interface Lead { g: SVGGElement; path: SVGPathElement; pin: SVGRectElement; no: SVGTextElement; name: SVGTextElement; o: number; shown: boolean }
+const f1 = (n: number) => n.toFixed(1);
+
+/** hairlines from every loose part back to where it lives, and the seams they leave from */
+export class Leaders {
+  readonly node = svg('svg', { class: 'leaders ui', 'aria-hidden': 'true' });
+  private readonly leads = {} as Record<PartId, Lead>;
+  private readonly seam = svg('path', { class: 'seam' });
+  private readonly pulls: SVGGElement[] = [];
+  private seamO = 0;
+  private pullO = 0;
+  private readonly v = new Vector3();
+  /** show where to pull until it has been understood */
+  teach = true;
+
+  constructor(private readonly three: Stage, private readonly service: Service) {
+    this.node.append(this.seam);
+    for (let i = 0; i < 2; i++) {
+      const g = svg('g', { class: 'pull', opacity: 0 }, svg('path'), svg('text', { class: 'no' }));
+      this.pulls.push(g); this.node.append(g);
+    }
+    for (const id of PARTS) {
+      const path = svg('path', { class: 'lead' }), pin = svg('rect', { class: 'pin', width: 7, height: 7, x: -3.5, y: -3.5 });
+      const no = svg('text', { class: 'no' }), name = svg('text', { class: 'name' });
+      no.textContent = SHEETS[id].no; name.textContent = NAMES[id];
+      const g = svg('g', { opacity: 0, style: 'display:none' }, path, pin, no, name);
+      this.node.append(g);
+      this.leads[id] = { g, path, pin, no, name, o: 0, shown: false };
+    }
+  }
+
+  private at(x: number, y: number, z: number, out: P2): P2 {
+    return this.three.view.toScreen(this.three.figure.toWorld(this.v.set(x, y, z), this.v), out);
+  }
+
+  /** screen position of the middle of a part, worn or loose */
+  centre(id: PartId): P2 {
+    const p = this.three.figure.parts[id];
+    return p.detached ? this.at(p.seatC.x + p.pos.x, p.seatC.y + p.pos.y, 40 + p.pos.z, { x: 0, y: 0, z: 0 }) : this.at(p.seatC.x, p.seatC.y, 40, { x: 0, y: 0, z: 0 });
+  }
+
+  update(dt: number): void {
+    const { three, service } = this, k = three.view.scale, wide = service.layout.wide;
+    const S: P2 = { x: 0, y: 0, z: 0 }, C: P2 = { x: 0, y: 0, z: 0 };
+    for (const id of PARTS) {
+      const l = this.leads[id], p = three.figure.parts[id], st = service.states[id];
+      const on = service.isOff(id) && p.morph > 0.25;
+      l.o += ((on ? 1 : 0) - l.o) * (1 - Math.exp(-(on ? 5 : 12) * dt));
+      if (l.o < 0.01) { if (l.shown) { l.g.style.display = 'none'; l.shown = false; } continue; }
+      if (!l.shown) { l.g.style.display = ''; l.shown = true; }
+      const o = three.figure.openings[id as keyof typeof three.figure.openings];
+      this.at(p.seatC.x, p.seatC.y, o ? 8 : 34, S);
+      this.at(p.seatC.x + p.pos.x, p.seatC.y + p.pos.y, 40 + p.pos.z, C);
+      const hw = (p.floatSize.x * p.scale * k) / 2, hh = (p.floatSize.y * p.scale * k) / 2;
+      const dx = S.x - C.x, dy = S.y - C.y;
+      let d: string;
+      if (Math.abs(dx) > hw * 0.9) {
+        const sx = Math.sign(dx), x0 = C.x + sx * (hw * 0.96 + 5), room = Math.max(0, Math.abs(S.x - x0));
+        const x1 = x0 + sx * Math.min(26, room * 0.4);
+        d = `M${f1(x0)} ${f1(C.y)}H${f1(x1)}L${f1(S.x)} ${f1(S.y)}`;
+      } else {
+        const sy = Math.sign(dy) || 1, y0 = C.y + sy * (hh * 0.96 + 5), room = Math.max(0, Math.abs(S.y - y0));
+        d = `M${f1(C.x)} ${f1(y0)}V${f1(y0 + sy * Math.min(20, room * 0.4))}L${f1(S.x)} ${f1(S.y)}`;
+      }
+      l.path.setAttribute('d', d);
+      l.pin.setAttribute('transform', `translate(${f1(S.x)} ${f1(S.y)})`);
+      const y = C.y + hh + 14;
+      l.no.setAttribute('x', f1(C.x)); l.no.setAttribute('y', f1(y));
+      l.name.setAttribute('x', f1(C.x)); l.name.setAttribute('y', f1(y + 14));
+      l.g.setAttribute('opacity', l.o.toFixed(2));
+      const hot = service.focus === id || st.phase === 'held';
+      flag(l.g, 'data-hot', hot);
+      flag(l.g, 'data-named', hot || (wide && !service.overview && stageOf(id) === service.stage));
+    }
+    this.seams(dt);
+    this.teachPull(dt);
+  }
+
+  private outline(id: PartId): string {
+    const o = this.three.figure.parts[id].outline, p = this.three.figure.parts[id], q: P2 = { x: 0, y: 0, z: 0 };
+    const gx = p.detached ? 0 : p.give.x, gy = p.detached ? 0 : p.give.y;
+    let d = '';
+    for (let i = 0; i < o.length; i += 3) { this.at(o[i] + gx, o[i + 1] + gy, o[i + 2] + 1, q); d += `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`; }
+    return `${d}Z`;
+  }
+
+  /** the seam under the pointer, or the empty seat while its part is on the way home */
+  private seams(dt: number): void {
+    const { service, three } = this, held = service.holding, h = service.hover;
+    let id: PartId | null = null, home = false, want = 0;
+    if (held && service.isOff(held) && service.can(held)) {
+      const p = three.figure.parts[held].pos, d = Math.hypot(p.x, p.y);
+      id = held; home = true; want = service.dir === 'close' || d < 170 ? 0.35 + 0.65 * Math.max(0, 1 - d / 150) : 0;
+    } else if (h && service.isOff(h) && service.can(h)) { id = h; home = true; want = 0.55; }
+    else if (h && !service.isOff(h)) { id = h; want = service.can(h) ? 0.95 : 0.22; }
+    this.seamO += (want - this.seamO) * (1 - Math.exp(-14 * dt));
+    if (id && want > 0) { this.seam.setAttribute('d', this.outline(id)); flag(this.seam, 'data-home', home); }
+    this.seam.style.opacity = this.seamO.toFixed(2);
+  }
+
+  /** two small arrows on the first two parts, gone for good after the first one is free */
+  private teachPull(dt: number): void {
+    const { service } = this;
+    const on = this.teach && !service.overview && service.off.size === 0 && !service.holding;
+    this.pullO += ((on ? 1 : 0) - this.pullO) * (1 - Math.exp(-4 * dt));
+    (['shoeL', 'shoeR'] as const).forEach((id, i) => {
+      const g = this.pulls[i];
+      g.setAttribute('opacity', this.pullO.toFixed(2));
+      if (this.pullO < 0.02) return;
+      const s = i ? 1 : -1, p = this.three.figure.parts[id];
+      const a = this.at(p.seatC.x + s * p.seatSize.x * 0.42, p.seatC.y + 18, 40, { x: 0, y: 0, z: 0 });
+      const slide = service.still ? 6 : 5 + 7 * (0.5 - 0.5 * Math.cos(this.three.time * 2.1));
+      const x0 = a.x + s * (6 + slide), x1 = x0 + s * 38;
+      (g.firstChild as SVGPathElement).setAttribute('d', `M${f1(x0)} ${f1(a.y)}H${f1(x1)}m${-s * 6} -4.5l${s * 6} 4.5l${-s * 6} 4.5`);
+      const t = g.lastChild as SVGTextElement;
+      t.textContent = 'pull'; t.setAttribute('x', f1(x1 + s * 22)); t.setAttribute('y', f1(a.y + 3.5));
+    });
+  }
+}

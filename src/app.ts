@@ -1,0 +1,344 @@
+import '@fontsource-variable/martian-mono/wdth.css';
+import type { WebGLRenderer } from 'three';
+import { loadAssets, type PartId } from './assets';
+import { Voice } from './service/voice';
+import { paceOf, Service, type ServiceEvent } from './service/service';
+import { PARTS } from './stage/figure';
+import { createRenderer, Stage } from './stage/stage';
+import { YAW_MAX } from './stage/view';
+import { el, flag, text } from './ui/dom';
+import { Leaders } from './ui/leaders';
+import { Order } from './ui/order';
+import { Sheet } from './ui/sheet';
+import { Sound } from './ui/sound';
+import { Speech } from './ui/speech';
+
+const FONT = '"Martian Mono Variable"';
+const damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
+const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const CLOTH: PartId[] = ['top', 'skirt', 'sockL', 'sockR'];
+
+type Mode = 'idle' | 'part' | 'locked' | 'table' | 'pinch';
+
+export class App {
+  private readonly canvas = el('canvas', { id: 'view', tabindex: 0, 'aria-label': 'Mei Lin standing on a turntable. Drag to turn it, pull parts outward to free them. Arrow keys turn the table, plus and minus move closer. The order of service list does the same work from the keyboard.' });
+  private readonly gl: WebGLRenderer;
+  private stage!: Stage;
+  private service!: Service;
+  private leaders!: Leaders;
+  private order!: Order;
+  private sheet!: Sheet;
+  private readonly speech = new Speech();
+  private readonly voice = new Voice((l) => this.speech.say(l));
+  private readonly sound = new Sound();
+  private readonly hint = el('p.hint.ui');
+  private readonly wholeBtn = el('button', { type: 'button' }, 'whole view');
+  private readonly frontBtn = el('button', { type: 'button' }, 'face front');
+  private readonly soundBtn = el('button', { type: 'button', 'aria-pressed': 'false' }, 'sound off');
+
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly coarse = matchMedia('(pointer: coarse)');
+  private readonly params = new URLSearchParams(location.search);
+
+  private born = -1;
+  private last = 0;
+  private dpr = 1;
+  private frames = 0;
+  private spent = 0;
+  private pendingMove = -1;
+  private userOverview = false;
+  private smileKick = 0;
+  private blushKick = 0;
+  private attention = 0;
+  private wokeUI = false;
+  private seenWork = false;
+
+  private mode: Mode = 'idle';
+  private readonly touches = new Map<number, { x: number; y: number }>();
+  private from = { x: 0, y: 0, t: 0 };
+  private pinch = { d: 1, x: 0, y: 0 };
+  private hoverAt: { x: number; y: number } | null = null;
+  private lastTap = 0;
+  private spinV = 0;
+
+  constructor(private readonly root: HTMLElement) {
+    this.gl = createRenderer(this.canvas);
+  }
+
+  async load(onProgress: (f: number) => void): Promise<void> {
+    const [assets] = await Promise.all([
+      loadAssets(Math.min(8, this.gl.capabilities.getMaxAnisotropy()), onProgress),
+      document.fonts.load(`500 20px ${FONT}`), document.fonts.load(`800 20px ${FONT}`),
+    ]);
+    const cap = Math.min(2, devicePixelRatio || 1);
+    this.dpr = Number(this.params.get('dpr')) || cap;
+    this.stage = new Stage(this.gl, assets, FONT, this.dpr >= 1.75 ? 2 : 4);
+    this.service = new Service(this.stage, (e) => this.on(e));
+    this.leaders = new Leaders(this.stage, this.service);
+    this.order = new Order(this.service, { pick: (id) => this.pick(id), hover: (id) => this.service.setHover(id), turn: () => this.turnRound() });
+    this.sheet = new Sheet(this.stage, this.service, (id) => this.service.handle(id));
+
+    const unit = el('header.unit.ui', {}, el('p.unit-name', {}, 'Mei Lin'), el('p.unit-model', {}, 'ML-0027', el('br'), el('span.unit-line', {}, 'Social Line')));
+    const tools = el('div.tools.ui', { role: 'group', 'aria-label': 'View' }, this.frontBtn, this.wholeBtn, this.soundBtn);
+    this.root.append(this.canvas, this.leaders.node, unit, this.order.node, this.sheet.node, this.speech.node, this.speech.live, this.hint, tools);
+    this.root.dataset.asleep = '';
+    this.root.hidden = false;
+    text(this.hint, this.coarse.matches ? 'Pull a part outward to free it. Drag beside her to turn the table, pinch to come closer.' : 'Pull a part outward to free it. Drag beside her to turn the table, scroll to come closer.');
+
+    this.setStill();
+    this.calm.addEventListener('change', () => this.setStill());
+    addEventListener('resize', () => this.resize());
+    this.bind();
+    this.resize();
+    this.dark();
+    this.warmUp();
+    this.last = performance.now();
+    this.gl.setAnimationLoop((now) => this.frame(now));
+    if (this.params.has('probe')) this.probe();
+  }
+
+  /** the door is up: bring her round */
+  begin(): void { this.born = this.stage.time; this.canvas.focus({ preventScroll: true }); }
+
+  private setStill(): void { const s = this.calm.matches; this.stage.life.still = s; this.service.still = s; }
+
+  /** every program compiled and every texture on the card before anyone is watching */
+  private warmUp(): void {
+    const { figure } = this.stage;
+    for (const id of PARTS) { const p = figure.parts[id]; p.pos.set(0, 0, 20); p.front = 0.5; p.morph = 0.3; }
+    this.stage.render(0);
+    for (const id of PARTS) { const p = figure.parts[id]; p.pos.set(0, 0, 0); p.front = 0; p.morph = 0; }
+    this.stage.render(0);
+  }
+
+  // ------------------------------------------------------------------ light and sleep
+
+  private dark(): void { Object.assign(this.stage.desk, { key: 0.05, amb: 0.35, rim: 0, face: 0, arm: 0, tube: 0.02, bench: 0.75, ring: 0 }); this.stage.life.awake = 0; }
+
+  private rise(): void {
+    const d = this.stage.desk, t = this.born < 0 ? 0 : (this.stage.time - this.born) * (this.calm.matches ? 4 : 1);
+    if (this.born < 0) return;
+    if (t < 7) {
+      const strike = t < 0.35 ? 0 : t < 0.42 ? 0.8 : t < 0.55 ? 0.08 : t < 0.62 ? 0.9 : t < 0.86 ? 0.2 : 0.75 + 0.25 * ss(0.86, 2.2, t);
+      d.tube = this.calm.matches ? ss(0.2, 2, t) : strike; d.rim = d.tube;
+      d.ring = ss(1.1, 2.2, t); d.key = 0.05 + 0.95 * ss(1.5, 3.9, t); d.amb = 0.35 + 0.65 * ss(1.0, 3.4, t);
+      d.face = ss(2.0, 4.2, t); d.arm = ss(3.2, 4.6, t); d.bench = 0.75 + 0.25 * ss(1, 3, t);
+      this.stage.life.awake = ss(3.0, 3.9, t);
+    }
+    if (!this.wokeUI && t > 3.7) { this.wokeUI = true; delete this.root.dataset.asleep; this.voice.wake(); this.pendingMove = 5.4; }
+  }
+
+  // ------------------------------------------------------------------ what the hands did
+
+  private on(e: ServiceEvent): void {
+    const { life } = this.stage, s = this.service;
+    this.voice.handle(e, { offCount: s.off.size, dir: s.dir });
+    switch (e.t) {
+      case 'latch': this.sound.latch(); this.buzz(6); if (s.overview && !this.userOverview && !this.coarse.matches) this.pendingMove = 0.6; break;
+      case 'free':
+        this.leaders.teach = false; this.seenWork = true; flag(this.hint, 'data-gone', true);
+        this.sheet.touch(e.id, e.speed, e.pace, 'off');
+        if (CLOTH.includes(e.id)) this.sound.cloth(); else this.sound.free(e.pace !== 'hard');
+        this.buzz(e.pace === 'hard' ? [18, 30, 18] : 12);
+        if (e.pace === 'hard') life.flinch = 1; else if (e.pace === 'gentle') { this.smileKick = 0.45; if (e.id === 'top' || e.id === 'skirt' || e.id === 'port') this.blushKick = 0.55; }
+        break;
+      case 'seat':
+        this.sheet.touch(e.id, e.speed, e.pace, 'on');
+        if (e.pace === 'hard') life.flinch = 0.6; else if (e.pace === 'gentle') this.smileKick = 0.5 + 0.4 * this.voice.warmth;
+        break;
+      case 'click': this.sound.seat(this.sheet !== null && this.service.focus === e.id); this.buzz(10); break;
+      case 'fast': life.flinch = 0.8; this.sound.refuse(); this.buzz([10, 20, 10]); break;
+      case 'locked': this.sound.refuse(); this.attention = 2.5; break;
+      case 'stage': this.pendingMove = this.calm.matches ? 0.3 : 1.35; break;
+      case 'open': this.pendingMove = 0.9; break;
+      case 'whole': this.pendingMove = -1; this.userOverview = false; window.setTimeout(() => { if (s.off.size === 0) { s.setOverview(true); s.setFocus(null); } }, 1300); break;
+      default:
+    }
+  }
+
+  private buzz(p: number | number[]): void { if (this.coarse.matches && !this.calm.matches) navigator.vibrate?.(p); }
+
+  /** the index: straight to work with a mouse or keyboard, choose first on glass */
+  private pick(id: PartId): void {
+    const s = this.service;
+    if (this.coarse.matches && s.focus !== id) { s.setFocus(id); return; }
+    this.leave();
+    s.handle(id);
+  }
+
+  private leave(): void { if (this.service.overview && !this.userOverview) this.pendingMove = Math.min(this.pendingMove < 0 ? 9 : this.pendingMove, 0.2); }
+
+  private turnRound(): void {
+    const s = this.service, dir = s.dir === 'open' ? 'close' : 'open';
+    if (s.off.size === 0) return;
+    this.voice.setDirection(dir);
+    s.setDir(dir);
+    this.userOverview = false;
+    this.pendingMove = -1;
+    s.settle(false);
+  }
+
+  // ------------------------------------------------------------------ pointer, wheel, keys
+
+  private bind(): void {
+    const c = this.canvas;
+    const xy = (e: PointerEvent | WheelEvent | MouseEvent) => ({ x: e.clientX, y: e.clientY });
+    c.addEventListener('pointerdown', (e) => {
+      if (!this.wokeUI || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointers cannot be captured */ }
+      const p = xy(e);
+      this.touches.set(e.pointerId, p);
+      this.sheet.expand(false);
+      if (this.touches.size === 2) {
+        this.service.release();
+        const [a, b] = [...this.touches.values()];
+        this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        this.mode = 'pinch';
+        return;
+      }
+      if (this.touches.size > 2) return;
+      this.from = { ...p, t: e.timeStamp };
+      this.spinV = 0;
+      this.mode = this.service.down(p.x, p.y, e.pointerType === 'mouse' ? 5 : 20, performance.now());
+      if (this.mode === 'table' && this.service.hover) this.service.setHover(null);
+      this.cursor();
+    });
+    c.addEventListener('pointermove', (e) => {
+      const p = xy(e), old = this.touches.get(e.pointerId);
+      if (!old) { if (e.pointerType === 'mouse' && e.buttons === 0) this.hoverAt = p; return; }
+      this.touches.set(e.pointerId, p);
+      if (this.mode === 'pinch' && this.touches.size >= 2) {
+        const [a, b] = [...this.touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+        this.stage.view.shift(x - this.pinch.x, y - this.pinch.y);
+        this.stage.view.dolly(d / Math.max(1, this.pinch.d), x, y);
+        this.pinch = { d, x, y };
+        return;
+      }
+      if (this.mode === 'part' || this.mode === 'locked') this.service.move(p.x, p.y, performance.now());
+      if (this.mode === 'locked' && Math.hypot(p.x - this.from.x, p.y - this.from.y) > 30) { this.service.release(); this.mode = 'table'; }
+      if (this.mode === 'table') {
+        this.stage.view.turn(p.x - old.x, p.y - old.y);
+        this.spinV = this.spinV * 0.7 + (p.x - old.x) * 0.3;
+        if (Math.abs(this.stage.view.yawGoal) > 0.22) this.voice.turnedTable();
+      }
+    });
+    const up = (e: PointerEvent) => {
+      if (!this.touches.delete(e.pointerId)) return;
+      if (this.mode === 'pinch') { if (this.touches.size === 0) this.mode = 'idle'; return; }
+      const p = xy(e), moved = Math.hypot(p.x - this.from.x, p.y - this.from.y), quick = e.timeStamp - this.from.t < 350;
+      if (this.mode === 'part' || this.mode === 'locked') {
+        const tapped = moved < 7 && quick, id = this.service.focus;
+        this.service.release();
+        if (tapped && this.mode === 'locked' && id) this.on({ t: 'locked', id, needs: this.service.needs(id), how: this.service.isOff(id) ? 'on' : 'off' });
+      } else if (this.mode === 'table') {
+        if (moved > 7 && !this.calm.matches) this.stage.view.turn(this.spinV * 5, 0);
+        if (moved < 7 && quick) {
+          if (e.timeStamp - this.lastTap < 330) this.reset(); else { this.lastTap = e.timeStamp; if (this.coarse.matches) this.service.setFocus(null); }
+        }
+      }
+      this.mode = 'idle';
+      this.cursor();
+    };
+    c.addEventListener('pointerup', up);
+    c.addEventListener('pointercancel', up);
+    c.addEventListener('pointerleave', () => { this.hoverAt = null; if (this.mode === 'idle') this.service.setHover(null); });
+    c.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (!this.wokeUI) return;
+      const p = xy(e), px = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY;
+      this.stage.view.dolly(Math.exp(-Math.max(-160, Math.min(160, px)) * (e.ctrlKey ? 0.008 : 0.0016)), p.x, p.y);
+      if (this.stage.view.zoomGoal > 1.9) this.voice.cameClose();
+    }, { passive: false });
+    c.addEventListener('contextmenu', (e) => e.preventDefault());
+    c.addEventListener('keydown', (e) => {
+      const v = this.stage.view, step = 26;
+      const k: Record<string, () => void> = {
+        ArrowLeft: () => v.turn(-step, 0), ArrowRight: () => v.turn(step, 0), ArrowUp: () => v.turn(0, -step), ArrowDown: () => v.turn(0, step),
+        '+': () => v.dolly(1.15, v.width / 2, v.height / 2), '=': () => v.dolly(1.15, v.width / 2, v.height / 2), '-': () => v.dolly(1 / 1.15, v.width / 2, v.height / 2),
+        '0': () => this.reset(), Home: () => this.reset(),
+      };
+      const f = k[e.key];
+      if (f) { e.preventDefault(); f(); }
+    });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.sheet.expand(false); this.service.setFocus(null); } });
+    this.wholeBtn.addEventListener('click', () => { this.userOverview = !this.service.overview; this.pendingMove = -1; this.service.setOverview(this.userOverview); });
+    this.frontBtn.addEventListener('click', () => this.reset());
+    this.soundBtn.addEventListener('click', () => { const on = this.sound.toggle(); text(this.soundBtn, on ? 'sound on' : 'sound off'); this.soundBtn.setAttribute('aria-pressed', String(on)); });
+  }
+
+  private reset(): void { const v = this.stage.view; v.yawGoal = 0; v.pitchGoal = 0; this.service.aim(); }
+
+  private cursor(): void {
+    const s = this.service;
+    this.canvas.style.cursor = s.holding ? 'grabbing' : this.mode === 'table' ? 'grabbing' : s.hover && s.can(s.hover) ? 'grab' : '';
+  }
+
+  // ------------------------------------------------------------------ frame
+
+  private resize(): void {
+    const w = innerWidth, h = innerHeight, v = this.stage.view, tall = w / h < 0.82;
+    v.insets = tall ? { t: 112, b: 152, l: 0, r: 0 } : h <= 560 ? { t: 8, b: 40, l: 190, r: 226 } : { t: 22, b: 104, l: w < 1120 ? 204 : 228, r: w < 1120 ? 246 : 284 };
+    this.stage.resize(w, h, this.dpr);
+    this.service.resize();
+  }
+
+  /** trade sharpness for steadiness when the machine cannot keep up, and take it back when it can */
+  private pace(ms: number): void {
+    if (this.params.has('dpr') || document.hidden) return;
+    this.frames++; this.spent += ms;
+    if (this.frames < 45) return;
+    const avg = this.spent / this.frames;
+    this.frames = 0; this.spent = 0;
+    const cap = Math.min(2, devicePixelRatio || 1);
+    const next = avg > 26 ? Math.max(0.7, this.dpr * 0.84) : avg < 12.5 && this.dpr < cap ? Math.min(cap, this.dpr * 1.12) : this.dpr;
+    if (Math.abs(next - this.dpr) > 0.02) { this.dpr = next; this.stage.resize(innerWidth, innerHeight, next); }
+  }
+
+  private frame(now: number): void {
+    const raw = now - this.last;
+    this.last = now;
+    const dt = Math.min(0.05, Math.max(0.001, raw / 1000)), st = this.stage, s = this.service, v = st.view, life = st.life;
+    this.pace(raw);
+    this.rise();
+    if (this.wokeUI && this.pendingMove >= 0) { this.pendingMove -= dt; if (this.pendingMove < 0 && !this.userOverview) s.settle(false); }
+
+    if (this.hoverAt && this.mode === 'idle' && this.wokeUI) { s.setHover(s.hit(this.hoverAt.x, this.hoverAt.y, 5)); this.cursor(); }
+    s.update(dt, st.time, performance.now());
+
+    // attention: her own work first, then whatever the hands are doing, then you
+    this.attention = Math.max(0, this.attention - dt);
+    const face = this.leaders ? st.view.toScreen(st.figure.toWorld(st.figure.openings.port.centre.clone().set(470, 150, 60)), { x: 0, y: 0, z: 0 }) : { x: 0, y: 0, z: 0 };
+    const busy = s.holding ?? s.hover, at = busy && this.attention === 0 ? this.leaders.centre(busy) : null;
+    life.look.x = damp(life.look.x, at ? Math.max(-1, Math.min(1, (at.x - face.x) / 420)) : 0, 3.2, dt);
+    life.look.y = damp(life.look.y, at ? Math.max(-0.4, Math.min(1, (at.y - face.y) / 460)) : 0, 3.2, dt);
+    this.smileKick = damp(this.smileKick, 0, 0.35, dt); this.blushKick = damp(this.blushKick, 0, 0.14, dt);
+    const w = this.voice.warmth;
+    life.smile = Math.min(1, 0.10 + 0.55 * w + this.smileKick + (this.speech.talking ? 0.10 : 0));
+    life.blush = Math.min(0.9, ss(0.35, 1, w) * 0.6 + this.blushKick * 0.6);
+    life.calm = this.voice.care;
+    st.desk.warm = damp(st.desk.warm, w, 0.7, dt);
+    if (!life.still && this.mode !== 'table') v.idle = 0.018 * Math.sin(st.time * 0.23); else if (life.still) v.idle = 0;
+
+    this.speech.update(dt);
+    if (this.wokeUI) this.voice.tick(dt, this.speech.busy || s.holding !== null, { offCount: s.off.size });
+    this.order.update(); this.sheet.update(dt);
+    st.render(dt);
+    this.leaders.update(dt);
+
+    text(this.wholeBtn, s.overview ? 'close view' : 'whole view');
+    this.frontBtn.style.opacity = Math.abs(v.yawGoal) > 0.07 || Math.abs(v.pitchGoal) > 0.05 || v.zoomGoal > 1.05 || v.zoomGoal < 0.95 ? '' : '0';
+    this.frontBtn.inert = this.frontBtn.style.opacity === '0';
+    flag(this.hint, 'data-gone', this.seenWork || !this.wokeUI);
+    void YAW_MAX; void paceOf;
+  }
+
+  /** for the end to end test only: where things are and how the service stands. Read only */
+  private probe(): void {
+    (window as unknown as { probe: object }).probe = {
+      where: (id: PartId) => this.leaders.centre(id),
+      seat: (id: PartId) => { const p = this.stage.figure.parts[id]; return this.stage.view.toScreen(this.stage.figure.toWorld(p.give.clone().set(p.seatC.x, p.seatC.y, 40)), { x: 0, y: 0, z: 0 }); },
+      hit: (x: number, y: number) => this.service.hit(x, y, 5),
+      state: () => ({ awake: this.wokeUI, off: [...this.service.off], stage: this.service.stage, dir: this.service.dir, holding: this.service.holding, overview: this.service.overview, phase: Object.fromEntries(PARTS.map((id) => [id, this.service.states[id].phase])), care: this.voice.care, warmth: this.voice.warmth, streak: this.voice.streak, line: this.speech.history, yaw: this.stage.view.yaw, scale: this.stage.view.scale, dpr: this.dpr, busy: this.speech.busy, moving: Math.abs(this.stage.view.zoom - this.stage.view.zoomGoal) }),
+    };
+  }
+}
