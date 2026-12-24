@@ -21,6 +21,7 @@ export type ServiceEvent =
   | { t: 'fast'; id: PartId }
   | { t: 'seat'; id: PartId; speed: number; pace: Pace }
   | { t: 'click'; id: PartId }
+  | { t: 'inward'; id: PartId }
   | { t: 'locked'; id: PartId; needs: PartId[]; how: 'off' | 'on' }
   | { t: 'stage'; stage: number; dir: Dir }
   | { t: 'open' }
@@ -38,10 +39,11 @@ const damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math
 export const paceOf = (v: number): Pace => (v < GENTLE ? 'gentle' : v < HARD ? 'brisk' : 'hard');
 
 /** which way a part wants to leave her; cloth and the panel come off towards the viewer and may go anywhere */
-const OUT: Partial<Record<PartId, [number, number]>> = {
-  shoeL: [-0.75, 0.66], shoeR: [0.75, 0.66], sockL: [-0.6, 0.8], sockR: [0.6, 0.8],
+export const OUT: Partial<Record<PartId, [number, number]>> = {
+  shoeL: [-0.98, 0.2], shoeR: [0.98, 0.2], sockL: [-1, 0], sockR: [1, 0],
   faL: [-1, 0], faR: [1, 0], shL: [-1, 0], shR: [1, 0], soL: [-0.9, -0.43], soR: [0.9, -0.43], hiL: [-0.95, 0.3], hiR: [0.95, 0.3],
 };
+const CLOTHES = ['top', 'skirt'] as const;
 /** what lies on top of what when several worn parts share a spot */
 const ABOVE: Record<PartId, number> = { shoeL: 3, shoeR: 3, sockL: 2, sockR: 2, top: 3, skirt: 3, faL: 1, faR: 1, shL: 1, shR: 1, soL: 1, soR: 1, hiL: 1, hiR: 1, port: 1 };
 
@@ -68,6 +70,8 @@ export class Service {
   still = false;
   /** where to look for the next thing; wider at first and at the end */
   overview = true;
+  /** a part being pulled against its way out */
+  wrong: PartId | null = null;
   readonly states = {} as Record<PartId, State>;
 
   private grab: Grab | null = null;
@@ -104,7 +108,28 @@ export class Service {
     this.aim(true);
   }
 
-  private redock(): void { for (const id of PARTS) this.states[id].dock = (stageOf(id) === this.stage && !this.overview ? this.layout.near : this.layout.stow)[id]; }
+  private redock(): void {
+    for (const id of PARTS) this.states[id].dock = { ...(stageOf(id) === this.stage && !this.overview ? this.layout.near : this.layout.stow)[id] };
+    this.hang();
+  }
+
+  /** the clothes are the widest things in the air: keep them clear of the text, and if there is no room, out of the picture */
+  private hang(): void {
+    const rect = this.overview ? this.layout.whole : this.layout.frames[this.stage], room = this.three.view.room(rect);
+    const inner = this.stage >= 3 && !this.overview ? 345 : 205;
+    const fits = CLOTHES.map((id) => {
+      const { mesh, dock } = this.states[id], left = dock.x < 0, out = Math.abs(dock.x);
+      for (const k of [1, 0.92, 0.85]) {
+        const hw = (mesh.floatSize.x * mesh.natural * dock.s * k) / 2 + 8, x = Math.min(out, (left ? -room.x0 : room.x1) - hw);
+        if (x - hw >= inner) return { x: left ? -x : x, s: dock.s * k };
+      }
+      return null;
+    });
+    CLOTHES.forEach((id, i) => {
+      const { mesh, dock } = this.states[id], f = fits[i], hw = (mesh.floatSize.x * mesh.natural * dock.s) / 2;
+      if (f && fits.every(Boolean)) { dock.x = f.x; dock.s = f.s; } else { dock.x = dock.x < 0 ? room.w0 - hw - 150 : room.w1 + hw + 150; dock.away = true; }
+    });
+  }
 
   aim(snap = false): void {
     this.three.view.frame(this.overview ? this.layout.whole : this.layout.frames[this.stage], { snap, rate: this.overview ? 1.7 : 2.3 });
@@ -186,8 +211,14 @@ export class Service {
     if (this.grab) this.grab.pointer = { x, y };
   }
 
-  /** the locked part has given what little it gives: hand the drag over to the table */
-  release(): void { const g = this.grab; if (!g) return; this.grab = null; if (g.s.phase === 'latched') { g.s.phase = 'seated'; if (this.can(g.s.id)) this.emit({ t: 'letgo', id: g.s.id }); } else if (g.s.phase === 'held') this.drop(g); }
+  /** the hand opens. Also how a locked part passes its drag on to the table */
+  release(): void {
+    const g = this.grab;
+    if (!g) return;
+    this.grab = null; this.wrong = null;
+    if (g.s.phase === 'latched') { g.s.phase = 'seated'; if (this.can(g.s.id)) this.emit({ t: 'letgo', id: g.s.id }); }
+    else if (g.s.phase === 'held') this.drop(g);
+  }
 
   private drop(g: Grab): void {
     const s = g.s, p = s.mesh.pos, dist = Math.hypot(p.x, p.y);
@@ -218,7 +249,7 @@ export class Service {
   // ------------------------------------------------------------------ transitions
 
   private free(s: State, speed: number): void {
-    s.phase = 'held';
+    s.phase = 'held'; this.wrong = null;
     this.off.add(s.id);
     s.flick = 0.55;
     this.dir = 'open';
@@ -244,7 +275,22 @@ export class Service {
   }
 
   /** called by the director when it is time to move on to the next stage */
-  settle(overview: boolean): void { this.overview = overview; this.redock(); this.aim(); }
+  settle(overview: boolean): void {
+    this.overview = overview; this.redock(); this.aim();
+    if (!overview && this.off.size > 0 && !this.grab && !this.hover) this.setFocus(this.next()[0] ?? this.focus);
+  }
+
+  /** straight to a given state, without the work. For looking at things while building and testing */
+  restore(off: readonly PartId[], dir: Dir = 'open'): void {
+    this.off.clear();
+    for (const id of off) this.off.add(id);
+    this.dir = dir; this.stage = stageNow(this.off, dir); this.settle(false);
+    for (const id of PARTS) {
+      const s = this.states[id], p = s.mesh, out = this.off.has(id);
+      s.v.set(0, 0, 0); s.phase = out ? 'docked' : 'seated';
+      if (out) p.pos.set(AXIS_X + s.dock.x - p.seatC.x, s.dock.y - p.seatC.y, s.dock.z); else p.pos.set(0, 0, 0);
+    }
+  }
 
   // ------------------------------------------------------------------ every frame
 
@@ -280,6 +326,7 @@ export class Service {
         if (!g.refused && d > 16) { g.refused = true; this.emit({ t: 'locked', id: s.id, needs, how: 'off' }); }
         return;
       }
+      if (!g.refused && d > Math.max(56, 34 / view.scale) && pull < d * 0.25) { g.refused = true; this.wrong = s.id; this.emit({ t: 'inward', id: s.id }); }
       if (pull > Math.max(44, 24 / view.scale)) {
         const v = this.speed;
         // start the free flight from where the hand is, so nothing jumps

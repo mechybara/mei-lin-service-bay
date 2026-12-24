@@ -50,6 +50,8 @@ vec3 spinN(vec3 n) { return vec3(uSpin.x * n.x + uSpin.y * n.z, n.y, -uSpin.y * 
 vec3 irradiance(vec3 n, vec3 w, vec3 v, float shade) {
   float k = max(0.0, (dot(n, uKeyDir) + 0.34) / 1.34);
   k = mix(k, k * k, 0.45);
+  // the highlights are painted already: lift the half tones, hold the peak
+  k *= 1.32 - 0.50 * k;
   float pool = uKeyPool.y + (1.0 - uKeyPool.y) * exp(-pow((w.y - uKeyPool.x) / uKeyPool.z, 2.0));
   vec3 L = uKeyCol * k * pool * (1.0 - 0.72 * shade);
   L += mix(uAmbLow, uAmbTop, n.y * 0.5 + 0.5) * (1.0 - 0.35 * shade);
@@ -134,7 +136,7 @@ void main() {
   float skin = smoothstep(0.02, 0.10, c.r - c.b) * smoothstep(0.10, 0.35, c.g);
   vec3 L = irradiance(n, vW, v, sh);
   vec3 o = c * L;
-  float hi = sheen(n, v, 22.0) * 0.10 + sheen(n, v, 90.0) * 0.10;
+  float hi = sheen(n, v, 22.0) * 0.045 + sheen(n, v, 90.0) * 0.06;
   o += uKeyCol * hi * mix(0.25, 1.0, skin) * uGloss * (1.0 - sh);
   gl_FragColor = vec4(enc(o * uGlobal) * a, a);
 }
@@ -211,7 +213,7 @@ void main() {
   float skin = smoothstep(0.12, 0.26, lum) * step(vPx.y, 236.0);
   vec3 L = irradiance(n, vW, v, 0.0);
   vec3 o = c * L;
-  o += uKeyCol * (sheen(n, v, 26.0) * 0.07 + sheen(n, v, 110.0) * 0.06) * skin;
+  o += uKeyCol * (sheen(n, v, 26.0) * 0.045 + sheen(n, v, 110.0) * 0.05) * skin;
   o += uKeyCol * c * sheen(n, v, 9.0) * 0.55 * (1.0 - skin);
   gl_FragColor = vec4(enc(o * uGlobal) * t.a, t.a);
 }
@@ -348,7 +350,7 @@ void main() {
   float sh = texture2D(uShade, vec2(vPx.x / 944.0, 1.0 - vPx.y / 1672.0)).r * (1.0 - uLift);
   vec3 L = irradiance(n, vW, v, sh);
   vec3 o = c * L;
-  o += uKeyCol * (sheen(n, v, 22.0) * 0.10 + sheen(n, v, 90.0) * 0.12) * (1.0 - uCloth) * smoothstep(0.0, 0.2, c.r);
+  o += uKeyCol * (sheen(n, v, 22.0) * 0.06 + sheen(n, v, 90.0) * 0.08) * (1.0 - uCloth) * smoothstep(0.0, 0.2, c.r);
   float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.0);
   o += uHot * vec3(0.95, 0.42, 0.46) * (0.035 + 0.55 * edge);
   gl_FragColor = vec4(enc(o * uGlobal) * a, a);

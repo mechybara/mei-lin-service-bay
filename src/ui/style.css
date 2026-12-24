@@ -53,8 +53,8 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
 #bay { position: fixed; inset: 0; user-select: none; -webkit-user-select: none; }
 #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline-offset: -4px; }
 #bay::before, #bay::after { content: ''; position: absolute; top: 0; bottom: 0; width: 400px; pointer-events: none; z-index: 1; }
-#bay::before { left: 0; background: linear-gradient(90deg, rgb(9 6 11 / .72), rgb(9 6 11 / .42) 45%, transparent); }
-#bay::after { right: 0; background: linear-gradient(270deg, rgb(9 6 11 / .82), rgb(9 6 11 / .58) 55%, transparent); }
+#bay::before { left: 0; background: linear-gradient(90deg, rgb(9 6 11 / .60), rgb(9 6 11 / .34) 45%, transparent); }
+#bay::after { right: 0; background: linear-gradient(270deg, rgb(9 6 11 / .66), rgb(9 6 11 / .44) 55%, transparent); }
 #bay > :not(#view) { z-index: 2; }
 .ui { transition: opacity .8s var(--ease); }
 #bay[data-asleep] .ui { opacity: 0; pointer-events: none; }
@@ -66,6 +66,7 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
 .tools { position: absolute; right: 32px; top: 24px; display: flex; gap: 6px; }
 .tools button { min-height: 32px; padding: 0 9px; color: var(--dim); border-radius: 2px; transition: color .2s, opacity .3s; }
 .tools button:hover { color: var(--ink); }
+.tools button:first-child:not([data-away]) { opacity: 0; }
 
 .order { position: absolute; left: 32px; top: 50%; transform: translateY(-50%); width: 196px; }
 .order li { padding: 9px 0; color: var(--dim); transition: color .3s; }
@@ -116,13 +117,14 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
 
 /* ------------------------------------------------------------ hairlines */
 .leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
-.leaders .lead { fill: none; stroke: var(--ink); stroke-width: .75; opacity: .62; }
-.leaders g[data-hot] .lead { opacity: 1; }
+.leaders .lead { fill: none; stroke: var(--ink); stroke-width: .75; }
+.leaders g[data-hot] .lead { stroke-width: 1.1; }
 .leaders .pin { fill: var(--mark); stroke: var(--ink); stroke-width: .75; }
 .leaders text { fill: var(--ink); font: 400 11px var(--mono); font-stretch: 82%; text-anchor: middle; paint-order: stroke; stroke: rgb(11 8 13 / .62); stroke-width: 3px; stroke-linejoin: round; }
 .leaders .no { opacity: .72; }
 .leaders .name { opacity: 0; transition: opacity .25s; }
 .leaders g[data-named] .name { opacity: 1; }
+.leaders g[data-mute] text { opacity: 0; }
 .leaders .seam { fill: none; stroke: var(--mark-hi); stroke-width: 1; transition: opacity .2s; }
 .leaders .seam[data-home] { stroke: var(--ink); stroke-dasharray: 3 3; }
 .leaders .pull path { fill: none; stroke: var(--ink); stroke-width: 1; }
@@ -140,17 +142,20 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
   .tools { right: 7px; top: calc(5px + env(safe-area-inset-top)); gap: 0; }
   .tools button { min-height: 44px; }
   .order { left: 16px; right: 16px; width: auto; top: calc(48px + env(safe-area-inset-top)); transform: none; display: flex; flex-wrap: wrap; align-items: center; }
-  .order ol { display: flex; gap: 7px; flex: 1; margin-left: -4px; }
+  .order ol { display: flex; gap: 9px; flex: 1; }
   .order li { padding: 0; }
-  .order-title { position: absolute; left: 0; top: 28px; opacity: 0; transition: opacity .4s; white-space: nowrap; }
+  .order-title { position: absolute; left: 0; top: 39px; opacity: 0; transition: opacity .4s; white-space: nowrap; }
   .order li[data-now] .order-title { opacity: 1; }
   .marks { margin: 0; }
-  .mark { width: 17px; height: 26px; }
-  .mark::before { width: 9px; height: 9px; }
-  .order-turn { position: absolute; right: 0; top: -4px; margin: 0; min-height: 40px; padding: 0 12px; background: rgb(11 8 13 / .5); }
+  .mark { width: 8px; height: 44px; pointer-events: none; transition: width .5s var(--ease); }
+  .mark::before { width: 5px; height: 5px; transition: width .5s var(--ease), height .5s var(--ease), background-color .35s, box-shadow .3s; }
+  li[data-now] .mark { width: 30px; pointer-events: auto; }
+  li[data-now] .mark::before { width: 12px; height: 12px; }
+  .order-turn { position: absolute; right: 0; top: 2px; margin: 0; min-height: 40px; padding: 0 11px; background: rgb(11 8 13 / .5); }
   .sheet { inset: auto 0 0; width: auto; transform: none; padding: 4px 16px calc(12px + env(safe-area-inset-bottom)); }
   .sheet-head { min-height: 46px; align-items: center; justify-content: flex-start; padding: 0; border: 0; }
-  .sheet-head h2 { flex: 1; }
+  .sheet-head { gap: 10px; }
+  .sheet-head h2 { flex: none; }
   .sheet-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s var(--ease); }
   .sheet-body > div { overflow: hidden; min-height: 0; visibility: hidden; transition: visibility 0s .45s; }
   .sheet[data-tall] { background: rgb(13 9 15 / .93); border-top: 1px solid var(--faint); }

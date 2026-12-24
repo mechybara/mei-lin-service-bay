@@ -15,6 +15,9 @@ export class Post {
   readonly main: WebGLRenderTarget;
   readonly uniforms = { uBloom: u(0.55), uFade: u(1), uTime: u(0), uWarm: u(0), uVig: u(1) };
 
+  /** width of the two text columns, as fractions of the frame */
+  readonly quiet = u(new Vector2(0, 0));
+
   private readonly backB: WebGLRenderTarget;
   private readonly shadeB: WebGLRenderTarget;
   private readonly down: WebGLRenderTarget[] = [];
@@ -23,7 +26,7 @@ export class Post {
   private readonly quad: Mesh;
   private readonly cam = new Camera();
   private readonly mBokeh: ShaderMaterial;
-  private readonly mCopy: ShaderMaterial;
+  private readonly mPlate: ShaderMaterial;
   private readonly mGauss: ShaderMaterial;
   private readonly mDown: ShaderMaterial;
   private readonly mUp: ShaderMaterial;
@@ -57,7 +60,13 @@ export class Post {
         }
         gl_FragColor = vec4(enc(s / w), 1.0);
       }`, { map: u<Texture | null>(null), uR: u(0.012), uAspect: u(1) });
-    this.mCopy = mat(`uniform sampler2D map; varying vec2 vUv2; void main(){ gl_FragColor = vec4(texture2D(map, vUv2).rgb, 1.0); }`, { map: u<Texture | null>(null) });
+    this.mPlate = mat(/* glsl */ `
+      uniform sampler2D map; uniform vec2 uQuiet; varying vec2 vUv2;
+      void main() {
+        // the lamps of the room go down where the interface has something to say
+        float l = 1.0 - smoothstep(uQuiet.x * 0.82, uQuiet.x * 1.28 + 0.001, vUv2.x), r = smoothstep(1.0 - uQuiet.y * 1.20 - 0.001, 1.0 - uQuiet.y * 0.90, vUv2.x);
+        gl_FragColor = vec4(texture2D(map, vUv2).rgb * (1.0 - 0.80 * max(l * step(0.001, uQuiet.x), r * step(0.001, uQuiet.y))), 1.0);
+      }`, { map: u<Texture | null>(null), uQuiet: this.quiet });
     this.mGauss = mat(/* glsl */ `
       uniform sampler2D map; uniform vec2 uD; varying vec2 vUv2;
       void main(){ vec4 s = texture2D(map, vUv2) * 0.227; s += (texture2D(map, vUv2 + uD * 1.385) + texture2D(map, vUv2 - uD * 1.385)) * 0.316; s += (texture2D(map, vUv2 + uD * 3.231) + texture2D(map, vUv2 - uD * 3.231)) * 0.070; gl_FragColor = s; }`,
@@ -102,7 +111,7 @@ export class Post {
 
     const tri = new BufferGeometry();
     tri.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-    this.quad = new Mesh(tri, this.mCopy);
+    this.quad = new Mesh(tri, this.mPlate);
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
   }
@@ -138,7 +147,7 @@ export class Post {
     m.map.value = this.shadeB.texture; m.uD.value.set(0, 1.25 / 418); this.pass(this.mGauss, this.shade);
   }
 
-  plate(): void { this.mCopy.uniforms.map.value = this.back.texture; this.pass(this.mCopy, this.main, true); }
+  plate(): void { this.mPlate.uniforms.map.value = this.back.texture; this.pass(this.mPlate, this.main, true); }
 
   finish(): void {
     let src = this.main;

@@ -60,6 +60,7 @@ export class Stage {
     const W = Math.round(w * dpr), H = Math.round(h * dpr);
     this.post.resize(W, H);
     this.bay.uniforms.uRes.value.set(W, H);
+    this.post.quiet.value.set(this.view.insets.l / w, this.view.insets.r / w);
   }
 
   private light(): void {
@@ -81,18 +82,25 @@ export class Stage {
     this.post.uniforms.uWarm.value = w; this.post.uniforms.uFade.value = d.fade; this.post.uniforms.uTime.value = this.time;
   }
 
-  render(dt: number): void {
-    const { gl, post, view, figure, bay } = this;
+  render(dt: number): void { this.step(dt); this.draw(); }
+
+  /** time moves on; may run more than once per picture on a slow machine */
+  step(dt: number): void {
+    const { view, figure } = this, shod = this.bay.uniforms.uShod;
     this.time += dt;
     view.update(dt);
     this.life.update(dt, this.time, figure, view);
+    const on = (['shoeL', 'shoeR'] as const).some((k) => figure.parts[k].morph < 0.5);
+    shod.value += ((on ? 1 : 0) - shod.value) * Math.min(1, dt * 5);
+  }
+
+  draw(): void {
+    const { gl, post, view, figure, bay } = this;
     this.light();
     figure.sync(view.spin);
     bay.sync(view.spin, this.desk.armY);
     bay.uniforms.uTime.value = this.life.still ? 0 : this.time;
     bay.uniforms.uPx.value = view.scale * 100 * this.dpr;
-    const shod = (['shoeL', 'shoeR'] as const).some((k) => figure.parts[k].morph < 0.5);
-    bay.uniforms.uShod.value += ((shod ? 1 : 0) - bay.uniforms.uShod.value) * Math.min(1, dt * 5);
 
     gl.info.reset();
     gl.setRenderTarget(post.back); gl.clear(true, true, false); gl.render(bay.backdrop, view.camera);

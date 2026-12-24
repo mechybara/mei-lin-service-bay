@@ -11,10 +11,11 @@ export const STAGES: StageInfo[] = [
   { title: 'abdominal panel', short: 'port', parts: ['port'] },
 ];
 
+/** ids go by the side of the picture; names go by hers, and she is facing us */
 export const NAMES: Record<PartId, string> = {
-  shoeL: 'left sneaker', shoeR: 'right sneaker', sockL: 'left sock', sockR: 'right sock', top: 'crop top', skirt: 'plaid skirt',
-  faL: 'left forearm shell', faR: 'right forearm shell', shL: 'left shin shell', shR: 'right shin shell',
-  soL: 'left shoulder cover', soR: 'right shoulder cover', hiL: 'left hip cover', hiR: 'right hip cover', port: 'abdominal panel',
+  shoeL: 'right sneaker', shoeR: 'left sneaker', sockL: 'right sock', sockR: 'left sock', top: 'crop top', skirt: 'plaid skirt',
+  faL: 'right forearm shell', faR: 'left forearm shell', shL: 'right shin shell', shR: 'left shin shell',
+  soL: 'right shoulder cover', soR: 'left shoulder cover', hiL: 'right hip cover', hiR: 'left hip cover', port: 'abdominal panel',
 };
 
 export const stageOf = (id: PartId): number => STAGES.findIndex((s) => s.parts.includes(id));

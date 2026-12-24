@@ -65,6 +65,9 @@ export class PartMesh {
   /** the scale at which the floating art matches the worn size */
   readonly natural: number;
   readonly outline: Float32Array;
+  /** left and right edge of the loose part at half height; top and bottom edge at half width */
+  readonly midX: [number, number];
+  readonly midY: [number, number];
 
   // pose, written by the service every frame (px on the front plate)
   readonly pos = new Vector3();
@@ -137,6 +140,13 @@ export class PartMesh {
     }
     this.pickSeat = new Float32Array(s);
     this.pickFloat = new Float32Array(f);
+    // how far its body really reaches at half height and half width, for lines that start on its edge
+    const reach = (along: 0 | 1, span: number): [number, number] => {
+      const c = along ? 0 : 1; let lo = 0, hi = 0;
+      for (let i = 0; i < f.length; i += 3) if (Math.abs(f[i + c]) < span * 0.07) { lo = Math.min(lo, f[i + along]); hi = Math.max(hi, f[i + along]); }
+      return [lo, hi];
+    };
+    this.midX = reach(0, this.floatSize.y); this.midY = reach(1, this.floatSize.x);
     const o = assets.i16(p.outline);
     this.outline = Float32Array.from(o, (v) => v / 16);
   }

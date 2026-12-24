@@ -88,6 +88,12 @@ export class View {
 
   private fit(r: Rect): number { const a = this.area(); return Math.min(a.w / (r.x1 - r.x0), a.h / (r.y1 - r.y0)); }
 
+  /** the piece of the plate a frame leaves clear of the interface, and the whole window. px, x from her axis */
+  room(r: Rect): { x0: number; x1: number; w0: number; w1: number } {
+    const a = this.area(), s = this.fit(r), c = (r.x0 + r.x1) / 2 - AXIS_X;
+    return { x0: c - a.w / 2 / s, x1: c + a.w / 2 / s, w0: c - a.cx / s, w1: c + (this.width - a.cx) / s };
+  }
+
   update(dt: number): void {
     const k = this.rate, r = this.rect, g = this.goal;
     r.x0 = damp(r.x0, g.x0, k, dt); r.y0 = damp(r.y0, g.y0, k, dt); r.x1 = damp(r.x1, g.x1, k, dt); r.y1 = damp(r.y1, g.y1, k, dt);

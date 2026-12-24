@@ -56,7 +56,7 @@ const OFF: Record<string, Partial<Record<Pace, Pool>>> = {
 
 const ON: Record<string, Pool> = {
   port: ["oh. that's warm. everything just went quiet in there."],
-  so: ["that's my shrug back. thank you.", "both arms are mine again."],
+  so: ["that's my shrug back. thank you.", "i can roll that one again. look."],
   hi: ["there. i can feel the floor through that.", "level. you got it level."],
   fa: ["i can close my hand now. look.", "right on the seam. nice."],
   sh: ["steady. i don't have to think about standing.", "that's the good click. i know that click."],
@@ -77,6 +77,7 @@ const FLAT: Record<'brisk' | 'hard', Pool> = {
   hard: ["it's in. it isn't happy.", "that clicked louder than it should."],
 };
 const FAST: Pool = ["slower. line it up first.", "too fast, it slipped past. try again, i'm not going anywhere.", "let it find the edge, user."];
+const INWARD: Pool = ["other way, user. outward.", "out, not across. follow the arrow."];
 const NEXT_OPEN: string[] = [
   "",
   "feet are clear. clothes next. top or skirt, you choose.",
@@ -119,6 +120,7 @@ export class Voice {
   private turned = false;
   private near = false;
   private sinceLocked = 99;
+  private refusals = 0;
 
   constructor(private readonly say: (l: Line) => void) {}
 
@@ -171,6 +173,9 @@ export class Voice {
         this.warmth = clamp(this.warmth - 0.05);
         this.say({ text: this.pick(FAST), lag: 0.2, rank: 3 });
         break;
+      case 'inward':
+        this.say({ text: this.pick(INWARD), lag: 0.25, rank: 3 });
+        break;
       case 'locked': {
         if (this.sinceLocked < 2.5) break;
         this.sinceLocked = 0;
@@ -208,10 +213,8 @@ export class Voice {
     const a = ["not yet. " + what + " first.", "outside in, user. " + what + " first.", "i'd rather you didn't skip. " + what + "."];
     const b = ["that goes on later. " + what + " first.", "inside out this time. " + what + " first.", "almost. it's " + what + " before that."];
     const pool = how === 'off' ? a : b;
-    const k = (this.seen.get(how === 'off' ? FAST : IDLE) ?? 0) + this.refusals++;
-    return pool[k % pool.length];
+    return pool[this.refusals++ % pool.length];
   }
-  private refusals = 0;
 
   setDirection(dir: Dir): void {
     this.quiet = 0;

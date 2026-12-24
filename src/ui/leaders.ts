@@ -2,13 +2,15 @@ import { Vector3 } from 'three';
 import type { PartId } from '../assets';
 import { SHEETS } from '../service/parts';
 import { NAMES, stageOf } from '../service/rules';
-import type { Service } from '../service/service';
+import { OUT, type Service } from '../service/service';
 import { PARTS } from '../stage/figure';
 import type { Stage } from '../stage/stage';
 import { flag, svg } from './dom';
 
+/** where a line meets her, when the middle of the seat would draw it across her body. Plate px */
+const PIN: Partial<Record<PartId, [number, number, number]>> = { top: [366, 466, 30], skirt: [604, 668, 30] };
 interface P2 { x: number; y: number; z: number }
-interface Lead { g: SVGGElement; path: SVGPathElement; pin: SVGRectElement; no: SVGTextElement; name: SVGTextElement; o: number; shown: boolean }
+interface Lead { g: SVGGElement; path: SVGPathElement; pin: SVGRectElement; no: SVGTextElement; name: SVGTextElement; o: number; line: number; shown: boolean }
 const f1 = (n: number) => n.toFixed(1);
 
 /** hairlines from every loose part back to where it lives, and the seams they leave from */
@@ -18,7 +20,8 @@ export class Leaders {
   private readonly seam = svg('path', { class: 'seam' });
   private readonly pulls: SVGGElement[] = [];
   private seamO = 0;
-  private pullO = 0;
+  private readonly pullO = [0, 0];
+  private readonly pullAt: PartId[] = ['shoeL', 'shoeR'];
   private readonly v = new Vector3();
   /** show where to pull until it has been understood */
   teach = true;
@@ -35,12 +38,18 @@ export class Leaders {
       no.textContent = SHEETS[id].no; name.textContent = NAMES[id];
       const g = svg('g', { opacity: 0, style: 'display:none' }, path, pin, no, name);
       this.node.append(g);
-      this.leads[id] = { g, path, pin, no, name, o: 0, shown: false };
+      this.leads[id] = { g, path, pin, no, name, o: 0, line: 0, shown: false };
     }
   }
 
   private at(x: number, y: number, z: number, out: P2): P2 {
     return this.three.view.toScreen(this.three.figure.toWorld(this.v.set(x, y, z), this.v), out);
+  }
+
+  /** a point on a loose part, in its own flat coordinates */
+  private edge(id: PartId, x: number, y: number): P2 {
+    const { figure, view } = this.three;
+    return view.toScreen(figure.toWorld(figure.parts[id].floatPoint(x, y, 0, this.v), this.v), { x: 0, y: 0, z: 0 });
   }
 
   /** screen position of the middle of a part, worn or loose */
@@ -54,30 +63,36 @@ export class Leaders {
     const S: P2 = { x: 0, y: 0, z: 0 }, C: P2 = { x: 0, y: 0, z: 0 };
     for (const id of PARTS) {
       const l = this.leads[id], p = three.figure.parts[id], st = service.states[id];
-      const on = service.isOff(id) && p.morph > 0.25;
+      this.at(p.seatC.x + p.pos.x, p.seatC.y + p.pos.y, 40 + p.pos.z, C);
+      const hw = (p.floatSize.x * p.scale * k) / 2, hh = (p.floatSize.y * p.scale * k) / 2;
+      const on = service.isOff(id) && p.morph > 0.25 && !(st.dock.away && st.phase === 'docked');
       l.o += ((on ? 1 : 0) - l.o) * (1 - Math.exp(-(on ? 5 : 12) * dt));
       if (l.o < 0.01) { if (l.shown) { l.g.style.display = 'none'; l.shown = false; } continue; }
       if (!l.shown) { l.g.style.display = ''; l.shown = true; }
       const o = three.figure.openings[id as keyof typeof three.figure.openings];
-      this.at(p.seatC.x, p.seatC.y, o ? 8 : 34, S);
-      this.at(p.seatC.x + p.pos.x, p.seatC.y + p.pos.y, 40 + p.pos.z, C);
-      const hw = (p.floatSize.x * p.scale * k) / 2, hh = (p.floatSize.y * p.scale * k) / 2;
+      const pin = PIN[id];
+      if (pin) this.at(pin[0], pin[1], pin[2], S); else this.at(p.seatC.x, p.seatC.y, o ? 8 : 34, S);
       const dx = S.x - C.x, dy = S.y - C.y;
       let d: string;
       if (Math.abs(dx) > hw * 0.9) {
-        const sx = Math.sign(dx), x0 = C.x + sx * (hw * 0.96 + 5), room = Math.max(0, Math.abs(S.x - x0));
+        const sx = Math.sign(dx), e = this.edge(id, p.midX[sx > 0 ? 1 : 0], 0), x0 = e.x + sx * 4, room = Math.max(0, Math.abs(S.x - x0));
         const x1 = x0 + sx * Math.min(26, room * 0.4);
-        d = `M${f1(x0)} ${f1(C.y)}H${f1(x1)}L${f1(S.x)} ${f1(S.y)}`;
+        d = `M${f1(x0)} ${f1(e.y)}H${f1(x1)}L${f1(S.x)} ${f1(S.y)}`;
       } else {
-        const sy = Math.sign(dy) || 1, y0 = C.y + sy * (hh * 0.96 + 5), room = Math.max(0, Math.abs(S.y - y0));
-        d = `M${f1(C.x)} ${f1(y0)}V${f1(y0 + sy * Math.min(20, room * 0.4))}L${f1(S.x)} ${f1(S.y)}`;
+        const sy = Math.sign(dy) || 1, e = this.edge(id, 0, p.midY[sy > 0 ? 1 : 0]), y0 = e.y + sy * 4, room = Math.max(0, Math.abs(S.y - y0));
+        d = `M${f1(e.x)} ${f1(y0)}V${f1(y0 + sy * Math.min(20, room * 0.4))}L${f1(S.x)} ${f1(S.y)}`;
       }
       l.path.setAttribute('d', d);
       l.pin.setAttribute('transform', `translate(${f1(S.x)} ${f1(S.y)})`);
-      const y = C.y + hh + 14;
+      const { insets, width, height } = three.view, y = C.y + hh + 14, half = NAMES[id].length * 3.5 + 8, x = Math.min(width - half, Math.max(half, C.x));
       l.no.setAttribute('x', f1(C.x)); l.no.setAttribute('y', f1(y));
-      l.name.setAttribute('x', f1(C.x)); l.name.setAttribute('y', f1(y + 14));
+      l.name.setAttribute('x', f1(x)); l.name.setAttribute('y', f1(y + 14));
+      flag(l.g, 'data-mute', !wide && (y > height - insets.b + 40 || y < insets.t));
       l.g.setAttribute('opacity', l.o.toFixed(2));
+      // no line while the part still covers the place it would point to
+      const clear = Math.abs(dx) > hw * 1.02 + 8 || Math.abs(dy) > hh * 1.02 + 8;
+      l.line += ((clear ? 1 : 0) - l.line) * (1 - Math.exp(-(clear ? 7 : 16) * dt));
+      l.path.style.opacity = (l.line * 0.7).toFixed(2); l.pin.style.opacity = l.line.toFixed(2);
       const hot = service.focus === id || st.phase === 'held';
       flag(l.g, 'data-hot', hot);
       flag(l.g, 'data-named', hot || (wide && !service.overview && stageOf(id) === service.stage));
@@ -108,17 +123,18 @@ export class Leaders {
     this.seam.style.opacity = this.seamO.toFixed(2);
   }
 
-  /** two small arrows on the first two parts, gone for good after the first one is free */
+  /** arrows on the first two parts until one is free, and on any part being pulled the wrong way */
   private teachPull(dt: number): void {
-    const { service } = this;
-    const on = this.teach && !service.overview && service.off.size === 0 && !service.holding;
-    this.pullO += ((on ? 1 : 0) - this.pullO) * (1 - Math.exp(-4 * dt));
-    (['shoeL', 'shoeR'] as const).forEach((id, i) => {
-      const g = this.pulls[i];
-      g.setAttribute('opacity', this.pullO.toFixed(2));
-      if (this.pullO < 0.02) return;
-      const s = i ? 1 : -1, p = this.three.figure.parts[id];
-      const a = this.at(p.seatC.x + s * p.seatSize.x * 0.42, p.seatC.y + 18, 40, { x: 0, y: 0, z: 0 });
+    const { service } = this, first = this.teach && !service.overview && service.off.size === 0 && !service.holding;
+    this.pulls.forEach((g, i) => {
+      const id: PartId | null = i === 0 && service.wrong ? service.wrong : first ? (i ? 'shoeR' : 'shoeL') : null;
+      if (id) this.pullAt[i] = id;
+      this.pullO[i] += ((id ? 1 : 0) - this.pullO[i]) * (1 - Math.exp(-(id ? 5 : 9) * dt));
+      const o = this.pullO[i];
+      g.setAttribute('opacity', o.toFixed(2));
+      if (o < 0.02) return;
+      const at = this.pullAt[i], p = this.three.figure.parts[at], s = (OUT[at]?.[0] ?? 1) < 0 ? -1 : 1;
+      const a = this.at(p.seatC.x + s * p.seatSize.x * 0.42, p.seatC.y + (at.startsWith('sho') ? 18 : 0), 40, { x: 0, y: 0, z: 0 });
       const slide = service.still ? 6 : 5 + 7 * (0.5 - 0.5 * Math.cos(this.three.time * 2.1));
       const x0 = a.x + s * (6 + slide), x1 = x0 + s * 38;
       (g.firstChild as SVGPathElement).setAttribute('d', `M${f1(x0)} ${f1(a.y)}H${f1(x1)}m${-s * 6} -4.5l${s * 6} 4.5l${-s * 6} 4.5`);

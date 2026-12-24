@@ -84,7 +84,9 @@ export class Sheet {
     if (id !== this.id) this.show(id);
     const s = SHEETS[id];
     this.clock += dt;
-    while (this.clock > 1 / 30) { this.clock -= 1 / 30; this.trace[this.head] = this.read(s.trace); this.head = (this.head + 1) % N; }
+    const steps = Math.floor(this.clock * 30), v0 = this.trace[(this.head + N - 1) % N], v1 = this.read(s.trace);
+    this.clock -= steps / 30;
+    for (let i = 1; i <= steps; i++) { this.trace[this.head] = s.trace === 'pulse' ? this.read('pulse', (i - steps) / 30) : v0 + ((v1 - v0) * i) / steps; this.head = (this.head + 1) % N; }
     this.draw();
     this.slow += dt;
     if (this.slow > 0.16) {

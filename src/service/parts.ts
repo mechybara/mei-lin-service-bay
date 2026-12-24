@@ -54,7 +54,7 @@ export const SHEETS: Record<PartId, Sheet> = {
   shR: {
     no: '34', trace: 'balance', traceLabel: 'standing correction',
     readings: [{ label: 'actuator', value: 36.9, unit: '°C', digits: 1, drift: 0.1 }, { label: 'correction', value: 0.4, unit: '°', digits: 2, signal: 'balance', gain: 0.22 }, { label: 'stroke', value: 112, unit: 'mm' }],
-    note: 'Replaced last spring, so it runs a little cooler than the left.',
+    note: 'Replaced last spring, so it runs a little cooler than the right.',
   },
   soL: {
     no: '41', trace: 'breath', traceLabel: 'joint angle',

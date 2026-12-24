@@ -71,7 +71,7 @@ function room(): BufferGeometry {
   [[-13.3, 5.6, [0.30, 0.25, 0.28]], [-12.4, 4.9, [0.26, 0.06, 0.08]], [-11.6, 6.2, [0.22, 0.19, 0.23]], [-10.9, 5.2, [0.13, 0.11, 0.15]]].forEach(([x, h, c]) => k.box(x as number, 12.5 - (h as number) / 2, -14.6, 0.62, h as number, 1.3, c as RGB));
   // right: a bench somebody just left
   k.box(16, 4.3, -13.6, 11.4, 0.28, 3.2, [0.24, 0.16, 0.13]).box(11, 2, -13.6, 0.3, 4.4, 2.8, dark).box(18.4, 2.1, -13.6, 3.6, 3.9, 2.8, [0.10, 0.085, 0.11]);
-  k.box(12.3, 6.5, -14.4, 0.12, 4.2, 0.12, dark).box(12.75, 8.6, -14.0, 1.1, 0.1, 0.1, dark).box(13.2, 8.25, -13.7, 1.25, 0.55, 1.0, [0.12, 0.09, 0.08], [0.16, 0.08, 0.035]).box(13.2, 7.93, -13.7, 0.95, 0.12, 0.8, [0, 0, 0], [15, 8.4, 3.9]);
+  k.box(10.7, 6.5, -14.4, 0.12, 4.2, 0.12, dark).box(11.15, 8.6, -14.0, 1.1, 0.1, 0.1, dark).box(11.6, 8.25, -13.7, 1.25, 0.55, 1.0, [0.12, 0.09, 0.08], [0.16, 0.08, 0.035]).box(11.6, 7.93, -13.7, 0.95, 0.12, 0.8, [0, 0, 0], [15, 8.4, 3.9]);
   k.box(17.0, 6.7, -14.6, 3.3, 2.1, 0.16, dark, [0.05, 0.03, 0.06]).box(17.0, 5.0, -14.5, 0.4, 1.2, 0.3, dark).box(14.7, 4.75, -13.1, 0.55, 0.65, 0.5, [0.42, 0.34, 0.33]).box(20.2, 5.1, -13.6, 1.7, 1.3, 1.2, [0.2, 0.1, 0.1]);
   for (let i = 0; i < 6; i++) k.box(11.4 + i * 1.35, 11.9 - (i % 3) * 0.22, -19.7, 0.24, 2.3 - (i % 2) * 0.6, 0.2, [0.22, 0.19, 0.22]);
   k.box(14.8, 13.2, -19.8, 9.2, 0.14, 0.3, steel);
@@ -101,7 +101,7 @@ void main() {
   vec3 n = vN;
   vec3 L = vec3(0.034, 0.024, 0.040) * (0.6 + 0.4 * n.y);
   L += tube(${TUBE_X.toFixed(1)}, n) * uTube;
-  vec3 d = vec3(13.2, 7.9, -13.4) - vP; float r2 = dot(d, d);
+  vec3 d = vec3(11.6, 7.9, -13.4) - vP; float r2 = dot(d, d);
   L += vec3(1.0, 0.55, 0.25) * (0.2 + 0.8 * max(0.0, dot(n, d / sqrt(r2 + 0.01)))) * 9.0 / (1.0 + r2 * 0.34) * uBench * step(vP.y, 8.4);
   // what the key light leaves on the door behind her
   L += vec3(0.62, 0.40, 0.46) * uDim * exp(-pow((vP.x - 0.8) / 5.6, 2.0) - pow((vP.y - 11.5) / 6.5, 2.0)) * max(0.0, n.z) * 0.62;
@@ -211,12 +211,15 @@ void main() {
   vec3 n = normalize(vN);
   vec3 o = vec3(0.075, 0.066, 0.082) * (0.10 + 0.9 * uKey * max(0.0, dot(n, normalize(vec3(-0.4, 0.75, 0.55)))) + 0.05 * uArm);
   if (vS.x > 1.5) {
-    float near = exp(-pow((vP.y - uArmY) / 1.5, 2.0));
-    o *= 0.5; o += vec3(1.0, 0.76, 0.74) * uArm * near * 0.055 * max(0.0, n.z);
-    float f = abs(fract(vP.y * 2.0) - 0.5); float w = fwidth(vP.y * 2.0);
-    float major = step(abs(fract(vP.y * 0.2 + 0.0001) - 0.5), 0.0) ;
-    float tick = (1.0 - smoothstep(0.03, 0.03 + w, 0.5 - f)) * step(0.0, vS.y) * step(0.5, n.z);
-    o += vec3(0.85, 0.72, 0.74) * tick * (0.035 + 0.25 * near * uArm) + major * 0.0;
+    // a slotted aluminium section: two rounded lips catching the lamps on either side, a dark groove between them
+    float near = exp(-pow((vP.y - uArmY) / 1.5, 2.0)), e = abs(vS.y), aa = fwidth(vS.y);
+    float groove = 1.0 - smoothstep(0.24 - aa, 0.24 + aa, e), lip = smoothstep(0.30, 0.62, e) * (1.0 - smoothstep(0.72, 1.0, e) * 0.55);
+    vec3 side = vS.y * n.z < 0.0 ? vec3(1.0, 0.70, 0.72) * 0.026 : vec3(1.0, 0.74, 0.58) * 0.012;
+    o = vec3(0.020, 0.017, 0.022) * (0.35 + 0.65 * uKey) + (side + vec3(1.0, 0.76, 0.74) * uArm * near * 0.075) * lip * step(0.5, n.z) * (0.3 + 0.7 * uKey);
+    o *= 1.0 - 0.78 * groove;
+    float f = abs(fract(vP.y * 2.0) - 0.5), w = fwidth(vP.y * 2.0);
+    float tick = (1.0 - smoothstep(0.03, 0.03 + w, 0.5 - f)) * smoothstep(0.46 - aa, 0.46 + aa, vS.y) * (1.0 - smoothstep(0.86 - aa, 0.86 + aa, vS.y)) * step(0.5, n.z);
+    o += vec3(0.85, 0.72, 0.74) * tick * (0.020 + 0.22 * near * uArm);
   } else if (vS.x > 0.5) {
     float w = fwidth(vS.y);
     float s = 1.0 - smoothstep(0.34 - w, 0.34 + w, abs(vS.y));

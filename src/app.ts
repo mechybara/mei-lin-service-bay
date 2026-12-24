@@ -1,11 +1,10 @@
 import '@fontsource-variable/martian-mono/wdth.css';
-import type { WebGLRenderer } from 'three';
+import { Vector3, type WebGLRenderer } from 'three';
 import { loadAssets, type PartId } from './assets';
 import { Voice } from './service/voice';
-import { paceOf, Service, type ServiceEvent } from './service/service';
+import { Service, type ServiceEvent } from './service/service';
 import { PARTS } from './stage/figure';
 import { createRenderer, Stage } from './stage/stage';
-import { YAW_MAX } from './stage/view';
 import { el, flag, text } from './ui/dom';
 import { Leaders } from './ui/leaders';
 import { Order } from './ui/order';
@@ -15,6 +14,7 @@ import { Speech } from './ui/speech';
 
 const FONT = '"Martian Mono Variable"';
 const damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const CLOTH: PartId[] = ['top', 'skirt', 'sockL', 'sockR'];
 
@@ -45,6 +45,8 @@ export class App {
   private dpr = 1;
   private frames = 0;
   private spent = 0;
+  private steady = 0;
+  private patience = 4;
   private pendingMove = -1;
   private userOverview = false;
   private smileKick = 0;
@@ -52,7 +54,10 @@ export class App {
   private attention = 0;
   private wokeUI = false;
   private seenWork = false;
+  private soft = true;
 
+  private readonly v = new Vector3();
+  private readonly eye = { x: 0, y: 0, z: 0 };
   private mode: Mode = 'idle';
   private readonly touches = new Map<number, { x: number; y: number }>();
   private from = { x: 0, y: 0, t: 0 };
@@ -143,12 +148,13 @@ export class App {
         if (e.pace === 'hard') life.flinch = 1; else if (e.pace === 'gentle') { this.smileKick = 0.45; if (e.id === 'top' || e.id === 'skirt' || e.id === 'port') this.blushKick = 0.55; }
         break;
       case 'seat':
+        this.soft = e.pace === 'gentle';
         this.sheet.touch(e.id, e.speed, e.pace, 'on');
         if (e.pace === 'hard') life.flinch = 0.6; else if (e.pace === 'gentle') this.smileKick = 0.5 + 0.4 * this.voice.warmth;
         break;
-      case 'click': this.sound.seat(this.sheet !== null && this.service.focus === e.id); this.buzz(10); break;
+      case 'click': this.sound.seat(this.soft); this.buzz(10); break;
       case 'fast': life.flinch = 0.8; this.sound.refuse(); this.buzz([10, 20, 10]); break;
-      case 'locked': this.sound.refuse(); this.attention = 2.5; break;
+      case 'inward': case 'locked': this.sound.refuse(); this.attention = 2.5; break;
       case 'stage': this.pendingMove = this.calm.matches ? 0.3 : 1.35; break;
       case 'open': this.pendingMove = 0.9; break;
       case 'whole': this.pendingMove = -1; this.userOverview = false; window.setTimeout(() => { if (s.off.size === 0) { s.setOverview(true); s.setFocus(null); } }, 1300); break;
@@ -282,61 +288,68 @@ export class App {
     this.service.resize();
   }
 
-  /** trade sharpness for steadiness when the machine cannot keep up, and take it back when it can */
+  /** trade sharpness for steadiness when the machine cannot keep up, and try it back once in a while */
   private pace(ms: number): void {
-    if (this.params.has('dpr') || document.hidden) return;
+    if (this.params.has('dpr') || document.hidden || ms > 1000) return;
     this.frames++; this.spent += ms;
     if (this.frames < 45) return;
-    const avg = this.spent / this.frames;
+    const avg = this.spent / this.frames, cap = Math.min(2, devicePixelRatio || 1);
     this.frames = 0; this.spent = 0;
-    const cap = Math.min(2, devicePixelRatio || 1);
-    const next = avg > 26 ? Math.max(0.7, this.dpr * 0.84) : avg < 12.5 && this.dpr < cap ? Math.min(cap, this.dpr * 1.12) : this.dpr;
+    let next = this.dpr;
+    if (avg > 25) { next = Math.max(0.7, this.dpr * (avg > 45 ? 0.7 : 0.85)); this.patience = Math.min(64, this.patience * 2); this.steady = 0; }
+    else if (avg < 18.5 && this.dpr < cap && ++this.steady > this.patience) { next = Math.min(cap, this.dpr * 1.15); this.steady = 0; }
     if (Math.abs(next - this.dpr) > 0.02) { this.dpr = next; this.stage.resize(innerWidth, innerHeight, next); }
   }
 
   private frame(now: number): void {
-    const raw = now - this.last;
+    const raw = Math.max(1, Math.min(320, now - this.last)), n = Math.ceil(raw / 50), dt = raw / 1000;
+    this.pace(now - this.last);
     this.last = now;
-    const dt = Math.min(0.05, Math.max(0.001, raw / 1000)), st = this.stage, s = this.service, v = st.view, life = st.life;
-    this.pace(raw);
+    if (this.hoverAt && this.mode === 'idle' && this.wokeUI) { this.service.setHover(this.service.hit(this.hoverAt.x, this.hoverAt.y, 5)); this.cursor(); }
+    for (let i = 0; i < n; i++) this.advance(dt / n);
+    this.stage.draw();
+
+    const { view } = this.stage, s = this.service;
+    this.order.update(); this.sheet.update(dt); this.leaders.update(dt);
+    text(this.wholeBtn, s.overview ? 'close view' : 'whole view');
+    const away = Math.abs(view.yawGoal) > 0.07 || Math.abs(view.pitchGoal) > 0.05 || view.zoomGoal > 1.05 || view.zoomGoal < 0.95;
+    flag(this.frontBtn, 'data-away', away); this.frontBtn.inert = !away;
+    flag(this.hint, 'data-gone', this.seenWork || !this.wokeUI);
+  }
+
+  private advance(dt: number): void {
+    const st = this.stage, s = this.service, { view, life, figure } = st;
     this.rise();
     if (this.wokeUI && this.pendingMove >= 0) { this.pendingMove -= dt; if (this.pendingMove < 0 && !this.userOverview) s.settle(false); }
-
-    if (this.hoverAt && this.mode === 'idle' && this.wokeUI) { s.setHover(s.hit(this.hoverAt.x, this.hoverAt.y, 5)); this.cursor(); }
     s.update(dt, st.time, performance.now());
 
-    // attention: her own work first, then whatever the hands are doing, then you
+    // she watches the work, unless she has just been asked for something out of turn; then she looks at you
     this.attention = Math.max(0, this.attention - dt);
-    const face = this.leaders ? st.view.toScreen(st.figure.toWorld(st.figure.openings.port.centre.clone().set(470, 150, 60)), { x: 0, y: 0, z: 0 }) : { x: 0, y: 0, z: 0 };
+    const face = view.toScreen(figure.toWorld(this.v.set(470, 150, 60), this.v), this.eye);
     const busy = s.holding ?? s.hover, at = busy && this.attention === 0 ? this.leaders.centre(busy) : null;
-    life.look.x = damp(life.look.x, at ? Math.max(-1, Math.min(1, (at.x - face.x) / 420)) : 0, 3.2, dt);
-    life.look.y = damp(life.look.y, at ? Math.max(-0.4, Math.min(1, (at.y - face.y) / 460)) : 0, 3.2, dt);
+    life.look.x = damp(life.look.x, at ? clamp((at.x - face.x) / 420, -1, 1) : 0, 3.2, dt);
+    life.look.y = damp(life.look.y, at ? clamp((at.y - face.y) / 460, -0.4, 1) : 0, 3.2, dt);
     this.smileKick = damp(this.smileKick, 0, 0.35, dt); this.blushKick = damp(this.blushKick, 0, 0.14, dt);
     const w = this.voice.warmth;
     life.smile = Math.min(1, 0.10 + 0.55 * w + this.smileKick + (this.speech.talking ? 0.10 : 0));
     life.blush = Math.min(0.9, ss(0.35, 1, w) * 0.6 + this.blushKick * 0.6);
     life.calm = this.voice.care;
     st.desk.warm = damp(st.desk.warm, w, 0.7, dt);
-    if (!life.still && this.mode !== 'table') v.idle = 0.018 * Math.sin(st.time * 0.23); else if (life.still) v.idle = 0;
+    view.idle = life.still ? 0 : 0.018 * Math.sin(st.time * 0.23);
 
     this.speech.update(dt);
     if (this.wokeUI) this.voice.tick(dt, this.speech.busy || s.holding !== null, { offCount: s.off.size });
-    this.order.update(); this.sheet.update(dt);
-    st.render(dt);
-    this.leaders.update(dt);
-
-    text(this.wholeBtn, s.overview ? 'close view' : 'whole view');
-    this.frontBtn.style.opacity = Math.abs(v.yawGoal) > 0.07 || Math.abs(v.pitchGoal) > 0.05 || v.zoomGoal > 1.05 || v.zoomGoal < 0.95 ? '' : '0';
-    this.frontBtn.inert = this.frontBtn.style.opacity === '0';
-    flag(this.hint, 'data-gone', this.seenWork || !this.wokeUI);
-    void YAW_MAX; void paceOf;
+    st.step(dt);
   }
 
-  /** for the end to end test only: where things are and how the service stands. Read only */
+  /** for the end to end test and for looking around while building: where things are and how the service stands */
   private probe(): void {
     (window as unknown as { probe: object }).probe = {
       where: (id: PartId) => this.leaders.centre(id),
-      seat: (id: PartId) => { const p = this.stage.figure.parts[id]; return this.stage.view.toScreen(this.stage.figure.toWorld(p.give.clone().set(p.seatC.x, p.seatC.y, 40)), { x: 0, y: 0, z: 0 }); },
+      seat: (id: PartId) => { const p = this.stage.figure.parts[id]; return this.stage.view.toScreen(this.stage.figure.toWorld(new Vector3(p.seatC.x, p.seatC.y, 40)), { x: 0, y: 0, z: 0 }); },
+      dock: (id: PartId) => { const d = this.service.states[id].dock; return this.stage.view.toScreen(this.stage.figure.toWorld(new Vector3(471 + d.x, d.y, 40 + d.z)), { x: 0, y: 0, z: 0 }); },
+      restore: (off: PartId[], dir?: 'open' | 'close') => { this.leaders.teach = false; this.seenWork = off.length > 0; this.pendingMove = -1; this.service.restore(off, dir); this.stage.view.frame(this.service.layout.frames[this.service.stage], { snap: true }); },
+      app: this,
       hit: (x: number, y: number) => this.service.hit(x, y, 5),
       state: () => ({ awake: this.wokeUI, off: [...this.service.off], stage: this.service.stage, dir: this.service.dir, holding: this.service.holding, overview: this.service.overview, phase: Object.fromEntries(PARTS.map((id) => [id, this.service.states[id].phase])), care: this.voice.care, warmth: this.voice.warmth, streak: this.voice.streak, line: this.speech.history, yaw: this.stage.view.yaw, scale: this.stage.view.scale, dpr: this.dpr, busy: this.speech.busy, moving: Math.abs(this.stage.view.zoom - this.stage.view.zoomGoal) }),
     };
