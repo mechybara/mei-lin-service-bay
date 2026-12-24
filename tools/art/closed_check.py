@@ -1,8 +1,9 @@
 """recomposes the closed figure from the files the site actually loads and measures it against the registered front plate"""
 import json, sys
+from pathlib import Path
 from compose import *
 from PIL import Image
-SRC = sys.argv[1] if len(sys.argv) > 1 else '/agent/repos/tmp-1ae9b863c025729e/public/assets'; OUT = sys.argv[2] if len(sys.argv) > 2 else 'view'
+SRC = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parents[2] / 'public/assets'); OUT = sys.argv[2] if len(sys.argv) > 2 else 'view'
 man = json.load(open(f'{SRC}/mei.json')); im = lambda n: np.asarray(Image.open(f'{SRC}/{n}.webp').convert('RGBA')).astype(np.float32) / 255
 parts, body, head = im('parts'), im('body'), im('head'); ph, pw = parts.shape[:2]
 def place(cv, src, box):

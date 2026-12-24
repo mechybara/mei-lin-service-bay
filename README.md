@@ -123,3 +123,7 @@ The gate says the page stores nothing and sends nothing. The built page carries 
 - Zoomed in on a desktop, floating parts drift under the text columns. They are dimmed there and lose their labels.
 - It has only run on software rendering so far, in Chrome, WebKit and Firefox on Linux. When pictures take too long it lowers the resolution, then drops anti-aliasing, and gives the resolution back if that bought no speed. Real graphics cards and phones have not been measured.
 - On a phone with a notch held sideways, the lamp on the left shines behind the last letters of two titles in the order of service.
+
+## Licence
+
+MIT, see `LICENSE`. The two bundled fonts, Martian Mono and Averia Serif Libre, keep their own licence, the SIL Open Font License.

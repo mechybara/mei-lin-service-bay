@@ -1,4 +1,4 @@
-import sys, time, glob; sys.path.insert(0,'da3/src')
+import os, sys, time, glob; sys.path.insert(0,'da3/src')
 import torch, numpy as np
 if not hasattr(torch.jit,"script"): torch.jit.script=lambda f=None,**k: f
 from PIL import Image
@@ -7,7 +7,7 @@ from depth_anything_3.cfg import create_object, load_config
 from depth_anything_3.registry import MODEL_REGISTRY
 torch.set_num_threads(4)
 net=create_object(load_config(MODEL_REGISTRY['da3mono-large'])).eval()
-sd=load_file(glob.glob('/home/ubuntu/.cache/huggingface/hub/models--depth-anything--DA3MONO-LARGE/snapshots/*/model.safetensors')[0])
+sd=load_file(glob.glob(os.path.expanduser('~')+'/.cache/huggingface/hub/models--depth-anything--DA3MONO-LARGE/snapshots/*/model.safetensors')[0])
 sd={k[6:] if k.startswith('model.') else k:v.float() for k,v in sd.items()}
 miss,unexp=net.load_state_dict(sd,strict=False); print('missing',len(miss),'unexpected',len(unexp),flush=True)
 net=net.float()

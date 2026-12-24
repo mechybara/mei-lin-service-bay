@@ -26,7 +26,7 @@ class VGGC(nn.Module):
         for l in s.body: o=l(o)
         return F.pixel_shuffle(o,s.up)+F.interpolate(x,scale_factor=s.up,mode='nearest')
 def load(kind,dn=1.0):
-    d='/home/ubuntu/artlab/sr/'
+    d='sr/'
     if kind=='x4plus': m=RRDBNet(4); sd=torch.load(d+'RealESRGAN_x4plus.pth',map_location='cpu')['params_ema']
     elif kind=='x2plus': m=RRDBNet(2); sd=torch.load(d+'RealESRGAN_x2plus.pth',map_location='cpu')['params_ema']
     else:
