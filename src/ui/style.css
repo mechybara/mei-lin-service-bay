@@ -92,6 +92,7 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
 .sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 9px; border-bottom: 1px solid var(--faint); }
 .sheet-head h2 { font: inherit; font-size: 14px; font-weight: 500; }
 .sheet-no { color: var(--dim); }
+.sheet-peek { display: none; }
 .sheet dl { margin-top: 10px; }
 .sheet dl div { display: flex; justify-content: space-between; gap: 14px; padding: 3px 0; }
 .sheet dt { color: var(--dim); }
@@ -154,30 +155,35 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
   .tools { right: 7px; top: calc(5px + env(safe-area-inset-top)); gap: 0; }
   .tools button { min-height: 44px; }
   .order { left: 16px; right: 16px; width: auto; top: calc(48px + env(safe-area-inset-top)); transform: none; display: flex; flex-wrap: wrap; align-items: center; }
-  .order ol { display: flex; gap: 9px; flex: 1; }
+  .order ol { display: flex; gap: 12px; flex: 1; }
   .order li { padding: 0; }
   .order-title { position: absolute; left: 0; top: 39px; opacity: 0; transition: opacity .4s; white-space: nowrap; }
   .order li[data-now] .order-title { opacity: 1; }
   .marks { margin: 0; }
   .mark { width: 8px; height: 44px; pointer-events: none; transition: width .5s var(--ease); }
   .mark::before { width: 5px; height: 5px; transition: width .5s var(--ease), height .5s var(--ease), background-color .35s, box-shadow .3s; }
-  li[data-now] .mark { width: 30px; pointer-events: auto; }
+  li[data-now] .mark { width: 36px; pointer-events: auto; }
   li[data-now] .mark::before { width: 12px; height: 12px; }
-  .order-turn { position: absolute; right: 0; top: 2px; margin: 0; min-height: 40px; padding: 0 11px; background: rgb(11 8 13 / .5); }
+  /* the marks need the whole row: it sits beside the title of the stage, with more room for a thumb than it shows */
+  .order-turn { position: absolute; right: 0; top: 33px; margin: 0; min-height: 30px; padding: 0 10px; font-size: 11px; background: rgb(11 8 13 / .5); }
+  .order-turn::after { content: ''; position: absolute; inset: -3px -16px -12px -14px; }
   #bay > .sheet { z-index: 3; }
   /* on the way down the dark stays behind the readings until they are gone */
   .sheet { inset: auto 0 0; width: auto; transform: none; padding: 4px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid transparent; transition: opacity .35s, background-color .3s .3s, border-color .3s .3s; }
-  .sheet-head { min-height: 46px; align-items: center; justify-content: flex-start; padding: 0; border: 0; }
-  .sheet-head { gap: 10px; }
-  .sheet-head h2 { flex: none; }
+  .sheet-head { min-height: 46px; display: grid; grid-template-columns: auto auto 1fr; align-content: center; gap: 0 10px; padding: 0; border: 0; }
+  .sheet-peek { display: block; grid-column: 1 / -1; font-size: 11px; line-height: 15px; color: var(--dim); white-space: pre; }
+  .sheet-peek b { font-weight: 400; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .sheet-peek::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 9px 0 2px; border: solid var(--mark-hi); border-width: 1.5px 0 0 1.5px; transform: translateY(1px) rotate(45deg); transition: transform .35s var(--ease); }
+  .sheet[data-tall] .sheet-peek::before { transform: translateY(-2px) rotate(225deg); }
   .sheet-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s var(--ease); }
   .sheet-body > div { overflow: hidden; min-height: 0; visibility: hidden; transition: visibility 0s .45s; }
   .sheet[data-tall] { background-color: rgb(13 9 15 / .93); border-color: var(--faint); transition-delay: 0s; transition-duration: .35s, .12s, .12s; }
   .sheet[data-tall] .sheet-body { grid-template-rows: 1fr; }
   .sheet[data-tall] .sheet-body > div { visibility: visible; transition-delay: 0s; }
   .sheet-do { margin: 0; min-height: 44px; position: absolute; right: 16px; top: 5px; background: rgb(11 8 13 / .5); }
-  .sheet-do:disabled { background: none; max-width: 48%; text-align: right; font-size: 11px; line-height: 1.3; }
-  .sheet-open { display: block; position: absolute; inset: 0 48% auto 0; height: 54px; }
+  .sheet-do:disabled { background: none; font-size: 11px; }
+  .sheet-do[data-waits] { display: none; }
+  .sheet-open { display: block; position: absolute; inset: 0 132px auto 0; height: 54px; }
   .speech { bottom: calc(76px + env(safe-area-inset-bottom)); left: 50%; width: calc(100vw - 40px); font-size: 21px; }
   .speech::before { inset: -52px -20px -64px; background: linear-gradient(transparent, rgb(9 6 11 / .66) 44%, rgb(9 6 11 / .74)); -webkit-mask: none; mask: none; }
   .leaders { -webkit-mask: linear-gradient(0deg, transparent 58px, #000 96px); mask: linear-gradient(0deg, transparent 58px, #000 96px); }
@@ -186,6 +192,7 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
   .sheet:not([data-empty]) ~ .hint { opacity: 0; transition-duration: .2s; }
 }
 @media (max-aspect-ratio: 82/100) and (max-width: 379px) { .unit { transition: opacity .3s; } #bay:has(.tools [data-away]) .unit { opacity: 0; } }
+@media (max-aspect-ratio: 82/100) and (max-width: 359px) { .sheet-no { display: none; } .sheet-head h2 { font-size: 13px; } .sheet-do { padding: 0 9px; } }
 @media (max-aspect-ratio: 82/100) and (max-width: 345px) { .unit-model { display: none; } }
 @media (min-aspect-ratio: 82/100) { .sheet-open { display: none; } }
 /* short screens: a phone on its side, a small laptop window */

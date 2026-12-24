@@ -30,7 +30,8 @@ npm run preview    # the built site, http://127.0.0.1:4173
 | Come closer | wheel | pinch | `+` and `-` |
 | Face front again | double click, or "face front" | double tap, or "face front" | `0` or Home |
 | See everything at once | "whole view" | "whole view" | Tab to "whole view", Enter |
-| Close the readings | Esc | tap beside her | Esc |
+| Read a part's diagnostics | point at it | tap its name at the bottom of the screen | Tab to its mark |
+| Close the readings | Esc | tap beside her, or the name again | Esc |
 
 On touch screens the first tap on a mark only chooses the part. "take it off" and "put it back" then do the work.
 
@@ -102,14 +103,15 @@ tests/               rules, end-to-end tests, screenshots
 ## Tests
 
 ```bash
-npm test             # build, rules, then the whole service in a real browser, about 6 minutes
-npm run test:rules   # the order of the work and what she says, no browser, one second
-npm run shots        # six screenshots into tests/out/ (build first), about 4 minutes
+npm test               # build, rules, the whole service in Chrome, then the other engines, about 8 minutes
+npm run test:rules     # the order of the work and what she says, no browser, one second
+npm run test:engines   # a short visit in Chrome, WebKit and Firefox
+npm run shots          # six screenshots into tests/out/ (build first), about 4 minutes
 ```
 
-The browser tests need Google Chrome. Set `CHROME=/path/to/chrome` if it is not found, and `GPU=1` to use the graphics card instead of software rendering.
+The browser tests need Google Chrome. Set `CHROME=/path/to/chrome` if it is not found, and `GPU=1` to use the graphics card instead of software rendering. WebKit, the engine behind Safari and the browsers on an iPhone, and Firefox are skipped until you install them with `npx playwright install --with-deps webkit firefox`.
 
-They drive the built site with a mouse, with fingers and from the keyboard: every part off and back on, wrong order and wrong direction refused, text that must not collide on six screen sizes, letters that stay where she typed them, hairlines that end on what they point at from every side and pass behind whatever hangs in front of them, no console errors, no request to anywhere else, nothing stored. `?probe` in the address exposes the hooks they use; it does nothing else.
+They drive the built site with a mouse, with fingers and from the keyboard: every part off and back on, wrong order and wrong direction refused, words and controls that must not collide on seven screen sizes, letters that stay where she typed them, hairlines that end on what they point at from every side and pass behind whatever hangs in front of them, no console errors, no request to anywhere else, nothing stored. In every engine the graphics context is taken away once, as phones do to a tab in the background, to see that she comes back. `?probe` in the address exposes the hooks they use; it does nothing else.
 
 ## Privacy
 
@@ -119,4 +121,4 @@ The gate says the page stores nothing and sends nothing. The built page carries 
 
 - Her sneakers and socks have the highest matching error of any region, mostly in soft shadow edges.
 - Zoomed in on a desktop, floating parts drift under the text columns. They are dimmed there and lose their labels.
-- It has only run on software rendering so far. It lowers resolution and then drops anti-aliasing when frames take too long, but real graphics cards and phones have not been measured.
+- It has only run on software rendering so far, in Chrome, WebKit and Firefox on Linux. It lowers resolution and then drops anti-aliasing when frames take too long, but real graphics cards and phones have not been measured.

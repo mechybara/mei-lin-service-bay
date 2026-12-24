@@ -58,12 +58,12 @@ export const SHEETS: Record<PartId, Sheet> = {
   },
   soL: {
     no: '41', trace: 'breath', traceLabel: 'joint angle',
-    readings: [{ label: 'backlash', value: 0.08, unit: '°', digits: 2 }, { label: 'holding torque', value: 6.2, unit: 'Nm', digits: 1, signal: 'breath', gain: 0.3 }, { label: 'grease', value: 'fresh' }],
+    readings: [{ label: 'holding torque', value: 6.2, unit: 'Nm', digits: 1, signal: 'breath', gain: 0.3 }, { label: 'backlash', value: 0.08, unit: '°', digits: 2 }, { label: 'grease', value: 'fresh' }],
     note: 'It rides up when she shrugs. Give her a second.',
   },
   soR: {
     no: '42', trace: 'breath', traceLabel: 'joint angle',
-    readings: [{ label: 'backlash', value: 0.11, unit: '°', digits: 2 }, { label: 'holding torque', value: 6.0, unit: 'Nm', digits: 1, signal: 'breath', gain: 0.3 }, { label: 'grease', value: 'fresh' }],
+    readings: [{ label: 'holding torque', value: 6.0, unit: 'Nm', digits: 1, signal: 'breath', gain: 0.3 }, { label: 'backlash', value: 0.11, unit: '°', digits: 2 }, { label: 'grease', value: 'fresh' }],
     note: 'Within limits. Check it again next time.',
   },
   hiL: {

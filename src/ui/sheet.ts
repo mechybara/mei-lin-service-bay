@@ -13,6 +13,8 @@ export class Sheet {
   readonly node: HTMLElement;
   private readonly title = el('h2');
   private readonly no = el('span.sheet-no');
+  /** on a phone the sheet is closed most of the time: one reading, or what the part waits for, under its name */
+  private readonly peek = [el('span'), el('b')] as const;
   private readonly list = el('dl');
   private readonly canvas = el('canvas', { width: 504, height: 92 });
   private readonly traceName = el('p.sheet-trace');
@@ -31,12 +33,12 @@ export class Sheet {
 
   constructor(private readonly three: Stage, private readonly service: Service, onDo: (id: PartId) => void) {
     const body = el('div.sheet-body', {}, el('div', {}, this.list, this.canvas, this.traceName, this.note, this.hands));
-    this.node = el('aside.sheet.ui', { 'aria-label': 'Diagnostics', 'data-empty': true }, el('div.sheet-head', {}, this.title, this.no), body, this.act, this.open);
+    this.node = el('aside.sheet.ui', { 'aria-label': 'Diagnostics', 'data-empty': true }, el('div.sheet-head', {}, this.title, this.no, el('p.sheet-peek', {}, ...this.peek)), body, this.act, this.open);
     this.act.addEventListener('click', () => { if (this.id) onDo(this.id); });
     this.open.addEventListener('click', () => this.expand(!this.node.hasAttribute('data-tall')));
   }
 
-  expand(on: boolean): void { flag(this.node, 'data-tall', on); this.open.setAttribute('aria-expanded', String(on)); }
+  expand(on: boolean): void { flag(this.node, 'data-tall', on); this.open.setAttribute('aria-expanded', String(on)); this.slow = 1; }
 
   /** how the hands were on this part */
   touch(id: PartId, cssSpeed: number, pace: Pace, way: 'off' | 'on'): void {
@@ -97,9 +99,13 @@ export class Sheet {
         text(this.values[i], (r.value + m).toFixed(r.digits ?? 0));
       });
       const off = this.service.isOff(id), needs = this.service.needs(id), held = this.service.holding === id || this.service.states[id].auto !== null;
-      text(this.act, held ? 'in your hand' : needs.length ? `waits for the ${NAMES[needs[0]]}` : off ? 'put it back' : 'take it off');
-      const dead = held || needs.length > 0;
+      const waits = !held && needs.length > 0 ? `waits for the ${NAMES[needs[0]]}` : '', first = s.readings[0];
+      text(this.act, held ? 'in your hand' : waits || (off ? 'put it back' : 'take it off'));
+      flag(this.act, 'data-waits', waits !== '');
+      const dead = held || waits !== '';
       if (this.act.disabled !== dead) this.act.disabled = dead;
+      const tall = this.node.hasAttribute('data-tall'), plain = waits || (tall ? 'close' : '');
+      text(this.peek[0], plain || `${first.label} `); text(this.peek[1], plain ? '' : `${this.values[0].textContent} ${first.unit ?? ''}`.trimEnd());
     }
   }
 

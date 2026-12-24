@@ -1,4 +1,5 @@
 // hands for the tests, the screenshots and the walkthrough: opens the built site and moves a mouse or fingers over it
+import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -94,6 +95,16 @@ export async function visit(browser, url, { w = 1280, h = 800, dpr = 0.35, aa = 
     close: () => ctx.close(),
   };
   return v;
+}
+
+/** nothing went wrong, nothing left the page, nothing was kept */
+export async function clean(v, url) {
+  const origin = new URL(url).origin;
+  assert.deepEqual(v.errors, []);
+  assert.deepEqual(await v.page.evaluate(() => window.violations), []);
+  assert.deepEqual(v.requests.filter((u) => !u.startsWith(origin) && !u.startsWith(`blob:${origin}`) && !u.startsWith('data:')), []);
+  assert.deepEqual(await v.ctx.cookies(), []);
+  assert.deepEqual(await v.page.evaluate(async () => [localStorage.length, sessionStorage.length, (await indexedDB.databases()).length, (await caches.keys()).length]), [0, 0, 0, 0]);
 }
 
 export { wait };

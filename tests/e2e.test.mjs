@@ -1,10 +1,10 @@
 // the built site, start to finish, with a mouse, with fingers and from the keyboard
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { launch, ORDER, serve, visit, wait } from './drive.mjs';
+import * as drive from './drive.mjs';
 import { herLines } from './lines.mjs';
 
-const ALL = ORDER.flat();
+const { launch, ORDER, serve, visit, wait } = drive, ALL = ORDER.flat();
 let site, browser;
 before(async () => { site = await serve(); browser = await launch(); });
 after(async () => { await browser?.close(); await site?.close(); });
@@ -12,15 +12,7 @@ after(async () => { await browser?.close(); await site?.close(); });
 /** a visit that ends with its test, also when the test fails: a page left open would go on drawing and starve the next one */
 async function enter(t, how) { const v = await visit(browser, site.url, how); t.after(() => v.close()); return v; }
 
-/** nothing went wrong, nothing left the page, nothing was kept */
-async function clean(v) {
-  const origin = new URL(site.url).origin;
-  assert.deepEqual(v.errors, []);
-  assert.deepEqual(await v.page.evaluate(() => window.violations), []);
-  assert.deepEqual(v.requests.filter((u) => !u.startsWith(origin) && !u.startsWith(`blob:${origin}`) && !u.startsWith('data:')), []);
-  assert.deepEqual(await v.ctx.cookies(), []);
-  assert.deepEqual(await v.page.evaluate(async () => [localStorage.length, sessionStorage.length, (await indexedDB.databases()).length, (await caches.keys()).length]), [0, 0, 0, 0]);
-}
+const clean = (v) => drive.clean(v, site.url);
 /** steps lean on each other: the first one that fails ends the visit */
 const steps = (t) => async (name, fn) => { let ok = false; await t.test(name, async () => { await fn(); ok = true; }); assert.ok(ok, `stopped at "${name}"`); };
 const says = (lines) => { for (const l of lines) { assert.equal(l, l.toLowerCase()); assert.doesNotMatch(l, /\bmaster\b/); } };
@@ -268,7 +260,7 @@ test('from the keyboard, with less motion', { timeout: 600000 }, async (t) => {
   await clean(v);
 });
 
-/** every piece of text that can be seen, and which of them run into each other or off the screen */
+/** every piece of text and every control that can be seen, and which of them run into each other or off the screen */
 const clashes = () => {
   const seen = (n) => { for (let e = n; e && e !== document.body; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.15) return false; } return true; };
   const walk = document.createTreeWalker(document.querySelector('#bay'), NodeFilter.SHOW_TEXT), all = [], bad = [];
@@ -277,6 +269,12 @@ const clashes = () => {
     if (!text.data.trim() || of.closest('.sr') || !seen(of)) continue;
     const r = document.createRange(); r.selectNodeContents(text);
     for (const b of r.getClientRects()) if (b.width > 1 && b.height > 1) all.push({ t: text.data.trim().slice(0, 32), of, x0: b.left + 1, x1: b.right - 1, y0: b.top + b.height * 0.2, y1: b.bottom - b.height * 0.2 });
+  }
+  for (const of of document.querySelectorAll('#bay button:not(.sheet-open)')) {
+    if (!seen(of)) continue;
+    // of a mark only the square is drawn; the rest of it is room for a thumb
+    const b = of.getBoundingClientRect(), mark = of.matches('.mark') ? parseFloat(getComputedStyle(of, '::before').width) : 0, w = (mark || b.width) / 2, h = (mark || b.height) / 2, x = b.left + b.width / 2, y = b.top + b.height / 2;
+    all.push({ t: mark ? `mark: ${of.getAttribute('aria-label')}` : `[${of.textContent}]`, of, x0: x - w, x1: x + w, y0: y - h, y1: y + h });
   }
   const columns = [...document.querySelectorAll('.order, .sheet:not([data-empty])')].map((n) => n.getBoundingClientRect());
   all.forEach((a, i) => {
@@ -287,7 +285,7 @@ const clashes = () => {
   return bad;
 };
 
-test('no words on top of other words, on any screen, near or far', { timeout: 400000 }, async (t) => {
+test('no words and no controls on top of each other, on any screen, near or far', { timeout: 600000 }, async (t) => {
   const v = await enter(t, { w: 1280, h: 720 });
   /** once everything has faded in and out, and stays that way */
   const tidy = async (where) => {
@@ -296,18 +294,20 @@ test('no words on top of other words, on any screen, near or far', { timeout: 40
     assert.deepEqual(bad, [], where);
   };
   await v.wake();
-  for (const [w, h] of [[1280, 720], [1024, 768], [667, 375], [768, 1024], [390, 844], [320, 568]]) {
+  // off, chosen, looked at from close by as well, on the way back and turned: ready to move, waiting for another part, and the longest names there are
+  const looks = [[[], null], [[], 'port'], [ORDER[0], 'top', 'near'], [ALL.slice(0, 10), 'soL'], [ALL.slice(0, 14), 'port', 'near'], [ALL.slice(0, 14), 'faL', 'back'], [ALL, null], [ALL, 'port', 'near'], [ALL, 'soL']];
+  for (const [w, h] of [[1280, 720], [1024, 768], [667, 375], [768, 1024], [390, 844], [360, 740], [320, 568]]) {
     await t.test(`${w} × ${h}`, async () => {
       await v.page.setViewportSize({ width: w, height: h });
-      for (const [off, focus] of [[[], null], [ORDER[0], 'top'], [ALL.slice(0, 14), 'port'], [ALL, null], [ALL, 'port']]) {
-        const where = `${off.length} off, ${focus ?? 'nothing'} chosen`;
-        await v.page.evaluate(([off, focus]) => {
+      for (const [off, focus, how] of looks) {
+        const where = `${off.length} off, ${focus ?? 'nothing'} chosen${how === 'back' ? ', on the way back' : ''}`;
+        await v.page.evaluate(([off, focus, back]) => {
           const { restore, app } = window.probe;
-          restore(off); app.service.setFocus(focus);
+          restore(off, back ? 'close' : 'open'); app.service.setFocus(focus); app.stage.view.yawGoal = back ? 0.3 : 0;
           app.speech.say({ text: 'look as long as you like. then put me back together. panel first.', lag: 0, rank: 9 });
-        }, [off, focus]);
+        }, [off, focus, how === 'back']);
         await tidy(where);
-        if (!focus) continue;
+        if (how !== 'near') continue;
         const c = await v.at('seat', focus);
         await v.page.evaluate(([x, y]) => { const c = document.querySelector('#view'); for (let i = 0; i < 9; i++) c.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY: -60, bubbles: true, cancelable: true })); }, [c.x, c.y]);
         await v.until(() => window.probe.state().moving < 3);
