@@ -11,7 +11,8 @@ export class Speech {
   private line: Line | null = null;
   private wait = 0;
   private at = 0;
-  private hold = 0;
+  /** how long the finished line has been standing */
+  private stood = 0;
   private spoke = false;
   private readonly words = el('span', {}, this.said, el('span.caret'), this.unsaid);
   /** where the words stand on the screen, while there are any */
@@ -27,19 +28,22 @@ export class Speech {
   get history(): string { return this.live.textContent ?? ''; }
 
   say(l: Line): void {
-    const rank = l.rank ?? 1;
-    // something more pressing: she drops what she was going to say
-    this.queue = this.queue.filter((q) => (q.rank ?? 1) >= rank);
-    const cur = this.line, done = cur && this.at >= cur.text.length;
-    if (cur && !done && rank > (cur.rank ?? 1)) this.line = null;
-    if (cur && done && rank >= 2) this.line = null;
+    const rank = l.rank ?? 1, cur = this.line;
     if (rank === 0 && this.busy) return;
+    // something more pressing, or the hands have moved on to another part: she drops what she was going to say
+    this.queue = this.queue.filter((q) => (q.rank ?? 1) >= rank && !(q.about && l.about));
+    if (cur && this.at < cur.text.length && rank > (cur.rank ?? 1)) this.line = null;
+    else if (cur && this.at === 0 && cur.about && l.about) {
+      const left = this.wait;
+      this.begin(l); this.wait = Math.min(this.wait, Math.max(left, 0.2));
+      return;
+    }
     this.queue.push(l);
     if (this.queue.length > 3) this.queue.shift();
   }
 
   private begin(l: Line): void {
-    this.line = l; this.at = 0; this.wait = l.lag ?? 0.6; this.hold = 1.1 + l.text.length * 0.032; this.spoke = false;
+    this.line = l; this.at = 0; this.wait = l.lag ?? 0.6; this.stood = 0; this.spoke = false;
     this.said.textContent = ''; this.unsaid.textContent = l.text;
     flag(this.node, 'data-gone', false); flag(this.node, 'data-done', false); flag(this.node, 'data-thinking', true);
     this.box = this.words.getBoundingClientRect();
@@ -63,8 +67,10 @@ export class Speech {
       if (this.at >= l.text.length) { flag(this.node, 'data-done', true); this.wait = 0; }
       return;
     }
-    this.hold -= dt;
-    if (this.hold < 0 && this.queue.length) { this.line = null; return; }
-    if (this.hold < -4.5) { flag(this.node, 'data-gone', true); this.line = null; this.box = null; }
+    this.stood += dt;
+    // time to read it to the end. A remark on what the hands are doing cuts that short, a warning does not wait
+    const next = this.queue[0], full = 1.1 + l.text.length * 0.032, pressing = next?.rank ?? 1;
+    if (next && this.stood > (pressing >= 3 ? 0 : pressing === 2 ? 0.8 : full)) this.line = null;
+    else if (this.stood > full + 4.5) { flag(this.node, 'data-gone', true); this.line = null; this.box = null; }
   }
 }

@@ -102,7 +102,7 @@ const IDLE: Pool = [
 const IDLE_OPEN: Pool = ["i can hear myself in here. it's a small sound.", "the panel's on your right. whenever you like.", "it's all right to just look for a while."];
 const ROUGH: Pool = ["can we slow down? i'm not in a hurry. i'd like you not to be."];
 
-export interface Line { text: string; /** seconds of thought before the first letter */ lag?: number; /** higher interrupts lower */ rank?: number }
+export interface Line { text: string; /** seconds of thought before the first letter */ lag?: number; /** higher interrupts lower */ rank?: number; /** a remark on this part: out of date once the hands are on another */ about?: PartId }
 export type Mood = { warmth: number; care: number };
 
 /** how the hands have been so far, and what that makes her say */
@@ -132,7 +132,7 @@ export class Voice {
 
   wake(): void {
     this.say({ text: "hello, user. i'm awake.", lag: 0.9, rank: 3 });
-    this.say({ text: "you can start with my sneakers. pull outward, and take your time.", lag: 1.0, rank: 2 });
+    this.say({ text: "you can start with my sneakers. pull outward, and take your time.", lag: 1.0, rank: 1 });
   }
 
   handle(e: ServiceEvent, ctx: { offCount: number; dir: Dir }): void {
@@ -147,7 +147,7 @@ export class Voice {
         this.hardRun = e.pace === 'hard' ? this.hardRun + 1 : 0;
         this.streak = 0;
         if (this.hardRun >= 3 && !this.saidRough) { this.saidRough = true; this.say({ text: this.pick(ROUGH), lag: 0.9, rank: 3 }); break; }
-        this.say({ text: this.pick(OFF[g][e.pace] ?? OFF[g].gentle!), lag: e.pace === 'hard' ? 0.25 : 0.7, rank: 2 });
+        this.say({ text: this.pick(OFF[g][e.pace] ?? OFF[g].gentle!), lag: e.pace === 'hard' ? 0.25 : 0.7, rank: 2, about: e.id });
         break;
       }
       case 'seat': {
@@ -156,11 +156,12 @@ export class Voice {
         this.streak = slow ? this.streak + 1 : 0;
         this.warmth = clamp(this.warmth + (slow ? 0.085 + this.streak * 0.006 : e.pace === 'brisk' ? -0.02 : -0.12));
         if (ctx.offCount === 0) break;
-        if (!slow) { this.say({ text: this.pick(FLAT[e.pace as 'brisk' | 'hard']), lag: 0.5, rank: 2 }); break; }
+        if (!slow) { this.say({ text: this.pick(FLAT[e.pace as 'brisk' | 'hard']), lag: 0.5, rank: 2, about: e.id }); break; }
         const tier = Math.min(TIERS.length - 1, Math.floor((this.streak - 1) / 3.2));
-        // she remarks on the part first, and on the hands when they keep it up
-        const own = this.streak <= 1 || this.streak % 2 === 1;
-        this.say({ text: this.pick(own ? ON[group(e.id)] : TIERS[tier]), lag: 0.8 + 0.12 * tier, rank: 2 });
+        // she remarks on the part first, and on the hands when they keep it up. In threes: at a steady pace she gets a word in
+        // on every second part, and that must not leave out one kind or the other
+        const own = this.streak % 3 === 1;
+        this.say({ text: this.pick(own ? ON[group(e.id)] : TIERS[tier]), lag: 0.8 + 0.12 * tier, rank: 2, about: e.id });
         break;
       }
       case 'fast':
@@ -184,8 +185,8 @@ export class Voice {
         break;
       }
       case 'open':
-        this.say({ text: 'the two blue lights are me. one for thinking, one for everything else.', lag: 2.0, rank: 1 });
-        this.say({ text: 'look as long as you like. then put me back together. panel first.', lag: 2.6, rank: 1 });
+        this.say({ text: 'the two blue lights are me. one for thinking, one for everything else.', lag: 1.2, rank: 1 });
+        this.say({ text: 'look as long as you like. then put me back together. panel first.', lag: 2.0, rank: 1 });
         break;
       case 'whole':
         for (const l of this.farewell()) this.say(l);

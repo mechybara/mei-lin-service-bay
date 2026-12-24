@@ -256,3 +256,28 @@ test('from the keyboard, with less motion', { timeout: 600000 }, async () => {
   says(await v.lines());
   await clean(v); await v.close();
 });
+
+test('she keeps up with the hands, and lets every line be read', { timeout: 120000 }, async () => {
+  const v = await visit(browser, site.url, { w: 900, h: 600 });
+  await v.wake();
+  for (const pace of [1.4, 2.2, 3.5]) {
+    const r = await v.page.evaluate(([parts, pace]) => {
+      const { speech, voice } = window.probe.app, begun = [], brief = [];
+      Object.assign(speech, { queue: [], line: null }); Object.assign(voice, { streak: 0, warmth: 0 });
+      let t = 0, i = 0, line = null, ended = 0;
+      while (i < parts.length || t < i * pace + 5) {
+        if (i < parts.length && t >= i * pace) { voice.handle({ t: 'seat', id: parts[i], speed: 100, pace: 'gentle' }, { offCount: 15 - i, dir: 'close' }); i++; }
+        speech.update(1 / 60); t += 1 / 60;
+        if (speech.line !== line && line && speech.line) { if (t - ended < 0.7) brief.push(line.text); line = null; }
+        if (speech.line && speech.line !== line && speech.at > 0) { line = speech.line; begun.push([line.text, line.about, parts[i - 1]]); }
+        if (line && speech.at < line.text.length) ended = t;
+      }
+      return { begun, brief };
+    }, [[...ALL].reverse(), pace]);
+    assert.ok(r.begun.length >= 5, `${pace} s a part: only ${r.begun.length} lines`);
+    for (const [text, about, now] of r.begun) assert.equal(about, now, `${pace} s a part: "${text}" is about ${about} while ${now} goes on`);
+    assert.deepEqual(r.brief, [], 'lines taken away before they could be read');
+    assert.ok(r.begun.some(([l]) => /good hands|slowed down|more like myself|so quietly|before you press|ask for you|second chair|stopped checking/.test(l)), `${pace} s a part: no warm line`);
+  }
+  await clean(v); await v.close();
+});

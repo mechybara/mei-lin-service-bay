@@ -91,17 +91,20 @@ export class Leaders {
       const { insets, width, height } = three.view, y = C.y + hh + 14, half = NAMES[id].length * 3.5 + 8, x = Math.min(width - half, Math.max(half, C.x));
       l.no.setAttribute('x', f1(C.x)); l.no.setAttribute('y', f1(y));
       l.name.setAttribute('x', f1(x)); l.name.setAttribute('y', f1(y + 14));
+      const hot = service.focus === id || st.phase === 'held';
+      // on a phone the sheet at the bottom carries the name
+      const named = wide && (hot || (!service.overview && stageOf(id) === service.stage));
       const b = this.words, under = b !== null && x + half > b.left - 12 && x - half < b.right + 12 && y + 16 > b.top - 4 && y - 10 < b.bottom;
-      flag(l.g, 'data-mute', under || (!wide && (y > height - insets.b + 40 || y < insets.t)));
+      // the columns belong to the order of service and the readings, also when she is close and parts drift under them
+      const r = named ? half : 12, column = wide && (Math.max(C.x + 12, x + r) > width - insets.r || Math.min(C.x - 12, x - r) < insets.l);
+      flag(l.g, 'data-mute', under || column || (!wide && (y > height - insets.b + 40 || y < insets.t)));
       l.g.setAttribute('opacity', l.o.toFixed(2));
       // no line while the part still covers the place it would point to
       const clear = Math.abs(dx) > hw * 1.02 + 8 || Math.abs(dy) > hh * 1.02 + 8;
       l.line += ((clear ? 1 : 0) - l.line) * (1 - Math.exp(-(clear ? 7 : 16) * dt));
       l.path.style.opacity = (l.line * 0.7).toFixed(2); l.pin.style.opacity = l.line.toFixed(2);
-      const hot = service.focus === id || st.phase === 'held';
       flag(l.g, 'data-hot', hot);
-      // on a phone the sheet at the bottom carries the name
-      flag(l.g, 'data-named', wide && (hot || (!service.overview && stageOf(id) === service.stage)));
+      flag(l.g, 'data-named', named);
     }
     this.seams(dt);
     this.teachPull(dt);
