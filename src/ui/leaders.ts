@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import type { PartId } from '../assets';
+import type { OpeningId, PartId } from '../assets';
 import { SHEETS } from '../service/parts';
 import { NAMES, stageOf } from '../service/rules';
 import { OUT, type Service } from '../service/service';
@@ -7,10 +7,10 @@ import { PARTS } from '../stage/figure';
 import type { Stage } from '../stage/stage';
 import { flag, svg } from './dom';
 
-/** where a line meets her, when the middle of the seat would draw it across her body. Plate px */
-const PIN: Partial<Record<PartId, [number, number, number]>> = { top: [366, 466, 30], skirt: [604, 668, 30] };
+/** where a line meets her, when the middle of the seat would draw it across her body or lose it in her hair. Plate px */
+const PIN: Partial<Record<PartId, [number, number]>> = { top: [366, 466], skirt: [604, 668], soL: [310, 331] };
 interface P2 { x: number; y: number; z: number }
-interface Lead { g: SVGGElement; path: SVGPathElement; pin: SVGRectElement; no: SVGTextElement; name: SVGTextElement; o: number; line: number; shown: boolean }
+interface Lead { g: SVGGElement; path: SVGPathElement; pin: SVGRectElement; no: SVGTextElement; name: SVGTextElement; root: Vector3; o: number; line: number; shown: boolean }
 const f1 = (n: number) => n.toFixed(1);
 
 /** hairlines from every loose part back to where it lives, and the seams they leave from */
@@ -41,7 +41,10 @@ export class Leaders {
       const g = svg('g', { opacity: 0 }, path, pin, no, name);
       g.style.display = 'none';
       this.node.append(g);
-      this.leads[id] = { g, path, pin, no, name, o: 0, line: 0, shown: false };
+      // the line ends on the surface that is there once the part is gone, so it stays put when the table turns
+      const { figure } = three, c = figure.parts[id].seatC, [x, y] = PIN[id] ?? [c.x, c.y];
+      const root = new Vector3(x, y, figure.depth(x, y, id in figure.openings ? (id as OpeningId) : undefined));
+      this.leads[id] = { g, path, pin, no, name, root, o: 0, line: 0, shown: false };
     }
   }
 
@@ -73,9 +76,7 @@ export class Leaders {
       l.o += ((on ? 1 : 0) - l.o) * (1 - Math.exp(-(on ? 5 : 12) * dt));
       if (l.o < 0.01) { if (l.shown) { l.g.style.display = 'none'; l.shown = false; } continue; }
       if (!l.shown) { l.g.style.display = ''; l.shown = true; }
-      const o = three.figure.openings[id as keyof typeof three.figure.openings];
-      const pin = PIN[id];
-      if (pin) this.at(pin[0], pin[1], pin[2], S); else this.at(p.seatC.x, p.seatC.y, o ? 8 : 34, S);
+      this.at(l.root.x, l.root.y, l.root.z, S);
       const dx = S.x - C.x, dy = S.y - C.y;
       let d: string;
       if (Math.abs(dx) > hw * 0.9) {

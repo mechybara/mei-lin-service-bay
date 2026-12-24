@@ -1,8 +1,8 @@
 // the order of the work and what she says about it, without a browser
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { after, test } from 'node:test';
 import { createServer } from 'vite';
+import { herLines } from './lines.mjs';
 
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error' });
 after(() => vite.close());
@@ -100,8 +100,7 @@ test('one careless part breaks the run', () => {
 });
 
 test('lowercase, and always "user"', async () => {
-  const src = await readFile(new URL('../src/service/voice.ts', import.meta.url), 'utf8');
-  const lines = [...src.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'/g)].map((m) => (m[1] ?? m[2]).replace(/\\'/g, "'")).filter((s) => /\s/.test(s) && /[a-z]/.test(s));
+  const lines = await herLines();
   assert.ok(lines.length > 90, `only ${lines.length} lines found`);
   for (const l of lines) assert.equal(l, l.toLowerCase(), l);
   assert.doesNotMatch(lines.join('\n'), /\b(master|mistress|sir|owner)\b/i);

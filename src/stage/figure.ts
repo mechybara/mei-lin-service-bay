@@ -257,7 +257,7 @@ function lidGeometry(rim: Int16Array): BufferGeometry {
   return g;
 }
 
-interface Opening { inner: Mesh; wall: Mesh; lid: Mesh; power: IUniform<number>; lamps: number[]; centre: Vector3 }
+interface Opening { inner: Mesh; wall: Mesh; lid: Mesh; power: IUniform<number>; lamps: number[] }
 
 /** Mei: two relief layers, nine cavities and fifteen parts, all standing on one turntable */
 export class Figure {
@@ -315,16 +315,12 @@ export class Figure {
       lid.renderOrder = k === 'port' ? 8 : 9;
       wall.frustumCulled = lid.frustumCulled = false;
       this.root.add(wall, lid);
-      const pos = assets.i16(info.pos);
       const lamps: number[] = [];
+      this.openings[k] = { inner, wall, lid, power, lamps };
       for (const [lx, ly] of info.leds) {
-        let best = 1e9, z = 0;
-        for (let i = 0; i < pos.length; i += 3) { const d = (pos[i] / 16 - lx) ** 2 + (pos[i + 1] / 16 - ly) ** 2; if (d < best) { best = d; z = pos[i + 2] / 16; } }
         lamps.push(this.lampPx.length);
-        this.lampPx.push({ p: new Vector3(lx, ly, z + 7), opening: k });
+        this.lampPx.push({ p: new Vector3(lx, ly, this.depth(lx, ly, k) + 7), opening: k });
       }
-      const b = info.box;
-      this.openings[k] = { inner, wall, lid, power, lamps, centre: new Vector3((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 20) };
       if (/^sh[LR]/.test(k)) for (const m of [inner, wall, lid]) m.layers.enable(REFLECT_LAYER);
     });
 
@@ -364,6 +360,14 @@ export class Figure {
       const o = this.openings[opening];
       this.lamps[i].set(c * v.x + s * v.z, v.y, -s * v.x + c * v.z, o.inner.visible ? o.power.value : 0);
     });
+  }
+
+  /** how far the relief comes forward at a place on the front plate: her body, or the inside of one of the openings */
+  depth(x: number, y: number, opening?: OpeningId): number {
+    const pos = (opening ? this.openings[opening].inner : this.body).geometry.getAttribute('position').array;
+    let best = Infinity, z = 0;
+    for (let i = 0; i < pos.length; i += 3) { const d = (pos[i] / 16 - x) ** 2 + (pos[i + 1] / 16 - y) ** 2; if (d < best) { best = d; z = pos[i + 2] / 16; } }
+    return z;
   }
 
   /** a front-plate point in the bay */

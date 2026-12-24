@@ -300,6 +300,7 @@ export class App {
     v.foot = tall ? 62 : 0;
     this.stage.resize(w, h, this.dpr);
     this.service.resize();
+    this.speech.fit();
   }
 
   /** trade sharpness for steadiness when the machine cannot keep up, and try it back once in a while */

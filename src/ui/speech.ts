@@ -9,6 +9,8 @@ export class Speech {
   private readonly unsaid = el('span.unsaid');
   private queue: Line[] = [];
   private line: Line | null = null;
+  /** the line with its row breaks in place of the spaces there */
+  private rows = '';
   private wait = 0;
   private at = 0;
   /** how long the finished line has been standing */
@@ -44,10 +46,27 @@ export class Speech {
 
   private begin(l: Line): void {
     this.line = l; this.at = 0; this.wait = l.lag ?? 0.6; this.stood = 0; this.spoke = false;
-    this.said.textContent = ''; this.unsaid.textContent = l.text;
     flag(this.node, 'data-gone', false); flag(this.node, 'data-done', false); flag(this.node, 'data-thinking', true);
-    this.box = this.words.getBoundingClientRect();
+    this.fit();
   }
+
+  /** breaks the line into rows for this screen, once and on the whole of it: left to the browser, a word could change rows while she is typing it */
+  fit(): void {
+    if (!this.line) return;
+    const { text } = this.line, { words, said, unsaid } = this, r = document.createRange();
+    let row = -Infinity;
+    words.style.whiteSpace = 'normal'; said.textContent = ''; unsaid.textContent = this.rows = text;
+    if (unsaid.firstChild) for (const { index: i } of text.matchAll(/\S+/g)) {
+      r.setStart(unsaid.firstChild, i); r.setEnd(unsaid.firstChild, i + 1);
+      const y = r.getBoundingClientRect().top;
+      if (i > 0 && y > row + 2) this.rows = `${this.rows.slice(0, i - 1)}\n${this.rows.slice(i)}`;
+      row = y;
+    }
+    words.style.whiteSpace = ''; this.show();
+    this.box = words.getBoundingClientRect();
+  }
+
+  private show(): void { this.said.textContent = this.rows.slice(0, this.at); this.unsaid.textContent = this.rows.slice(this.at); }
 
   update(dt: number): void {
     if (!this.line) {
@@ -62,8 +81,7 @@ export class Speech {
         const c = l.text[this.at++], end = this.at >= l.text.length;
         this.wait += (0.026 + Math.random() * 0.034) + (c === ' ' ? 0.018 : 0) + (!end && /[.?!]/.test(c) ? 0.36 : c === ',' ? 0.15 : 0) + (Math.random() < 0.035 ? 0.16 : 0);
       }
-      this.said.textContent = l.text.slice(0, this.at);
-      this.unsaid.textContent = l.text.slice(this.at);
+      this.show();
       if (this.at >= l.text.length) { flag(this.node, 'data-done', true); this.wait = 0; }
       return;
     }

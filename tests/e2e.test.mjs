@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { launch, ORDER, serve, visit, wait } from './drive.mjs';
+import { herLines } from './lines.mjs';
 
 const ALL = ORDER.flat();
 let site, browser;
@@ -340,5 +341,47 @@ test('she keeps up with the hands, and lets every line be read', { timeout: 1200
     assert.deepEqual(r.brief, [], 'lines taken away before they could be read');
     assert.ok(r.begun.some(([l]) => /good hands|slowed down|more like myself|so quietly|before you press|ask for you|second chair|stopped checking/.test(l)), `${pace} s a part: no warm line`);
   }
+  await clean(v);
+});
+
+test('a letter she has typed stays where it is', { timeout: 120000 }, async (t) => {
+  const v = await enter(t, { w: 1280, h: 720 }), lines = await herLines();
+  await v.wake();
+  for (const [w, h] of [[1280, 720], [390, 844], [320, 568]]) {
+    await v.page.setViewportSize({ width: w, height: h });
+    const moved = await v.page.evaluate((lines) => {
+      const { speech } = window.probe.app, said = document.querySelector('.speech .said'), r = document.createRange();
+      const place = (i) => { r.setStart(said.firstChild, i); r.setEnd(said.firstChild, i + 1); return r.getBoundingClientRect(); };
+      return lines.filter((text) => {
+        const typed = [];
+        speech.queue = []; speech.begin({ text, lag: 0 });
+        while (speech.at < text.length) { const n = speech.at; speech.update(1 / 30); for (let i = n; i < speech.at; i++) typed[i] = place(i); }
+        return said.textContent.replaceAll('\n', ' ') !== text || typed.some((a, i) => { const b = place(i); return text[i] !== ' ' && Math.hypot(a.x - b.x, a.y - b.y) > 2; });
+      });
+    }, lines);
+    assert.deepEqual(moved, [], `${w} × ${h}`);
+  }
+  await clean(v);
+});
+
+test('hairlines end on what is inside the openings, however far she is turned', { timeout: 120000 }, async (t) => {
+  const v = await enter(t, { w: 1280, h: 720 });
+  await v.wake();
+  await v.page.evaluate((all) => window.probe.restore(all), ALL);
+  await v.page.click('text=whole view');
+  await v.calm();
+  const stray = await v.page.evaluate(() => {
+    const { app } = window.probe, { view, figure } = app.stage, g = document.createElement('canvas').getContext('2d'), out = [];
+    for (const yaw of [-0.48, -0.24, 0, 0.24, 0.48]) {
+      view.yaw = view.yawGoal = yaw; view.update(0); figure.sync(view.spin); figure.root.updateMatrixWorld(); app.leaders.update(0.5);
+      for (const id of Object.keys(figure.openings)) {
+        const { pin, root } = app.leaders.leads[id], [x, y] = pin.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+        const on = app.leaders.at(root.x, root.y, figure.depth(root.x, root.y, id), {}), off = Math.hypot(on.x - x, on.y - y);
+        if (off > 1 || !g.isPointInPath(new Path2D(app.leaders.outline(id)), x, y)) out.push(`${id} at ${yaw}: ${off.toFixed(1)} px beside it`);
+      }
+    }
+    return out;
+  });
+  assert.deepEqual(stray, []);
   await clean(v);
 });

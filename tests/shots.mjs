@@ -28,7 +28,7 @@ for (const [name, size] of Object.entries(SIZES)) {
     await draw(0.35, 0);
     console.log(file);
   };
-  const said = (text) => v.until((t) => document.querySelector('.speech .said')?.textContent === t && document.querySelector('.speech').hasAttribute('data-done'), text);
+  const said = (text) => v.until((t) => document.querySelector('.speech .said')?.textContent.replaceAll('\n', ' ') === t && document.querySelector('.speech').hasAttribute('data-done'), text);
 
   await v.wake();
   await said("hello, user. i'm awake.");

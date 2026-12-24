@@ -109,7 +109,7 @@ npm run shots        # six screenshots into tests/out/ (build first), about 4 mi
 
 The browser tests need Google Chrome. Set `CHROME=/path/to/chrome` if it is not found, and `GPU=1` to use the graphics card instead of software rendering.
 
-They drive the built site with a mouse, with fingers and from the keyboard: every part off and back on, wrong order and wrong direction refused, text that must not collide on six screen sizes, no console errors, no request to anywhere else, nothing stored. `?probe` in the address exposes the hooks they use; it does nothing else.
+They drive the built site with a mouse, with fingers and from the keyboard: every part off and back on, wrong order and wrong direction refused, text that must not collide on six screen sizes, letters that stay where she typed them, hairlines that end on what they point at from every side, no console errors, no request to anywhere else, nothing stored. `?probe` in the address exposes the hooks they use; it does nothing else.
 
 ## Privacy
 
@@ -118,6 +118,5 @@ The gate says the page stores nothing and sends nothing. The built page carries 
 ## Known rough spots
 
 - Her sneakers and socks have the highest matching error of any region, mostly in soft shadow edges.
-- At the far end of the turn to one side, the hairline to her right shoulder cover is drawn over her hair.
 - Zoomed in on a desktop, floating parts drift under the text columns. They are dimmed there and lose their labels.
 - It has only run on software rendering so far. It lowers resolution and then drops anti-aliasing when frames take too long, but real graphics cards and phones have not been measured.

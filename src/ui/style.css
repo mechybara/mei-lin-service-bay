@@ -112,8 +112,10 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
 /* her line brings its own dark with it, and takes it away again */
 .speech::before { content: ''; position: absolute; z-index: -1; inset: -56px -90px -30px; background: linear-gradient(transparent, rgb(9 6 11 / .42) 46%, rgb(9 6 11 / .60)); -webkit-mask: linear-gradient(90deg, transparent, #000 24%, #000 76%, transparent); mask: linear-gradient(90deg, transparent, #000 24%, #000 76%, transparent); }
 .speech .unsaid { opacity: 0; }
-.speech .caret { display: inline-block; width: 0; height: .95em; vertical-align: -.14em; position: relative; }
-.speech .caret::after { content: ''; position: absolute; left: 2px; top: 0; bottom: 0; width: 1.5px; background: var(--mark-hi); }
+.speech > span { white-space: pre; }
+/* plain inline: a box of its own would let the line break in the middle of a word */
+.speech .caret { position: relative; }
+.speech .caret::after { content: ''; position: absolute; left: 2px; top: .1em; bottom: .1em; width: 1.5px; background: var(--mark-hi); }
 .speech[data-thinking] .caret::after { animation: blink .8s steps(2, jump-none) infinite; }
 .speech[data-done] .caret { visibility: hidden; }
 @keyframes blink { from { opacity: 1 } to { opacity: 0 } }
@@ -163,13 +165,14 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
   li[data-now] .mark::before { width: 12px; height: 12px; }
   .order-turn { position: absolute; right: 0; top: 2px; margin: 0; min-height: 40px; padding: 0 11px; background: rgb(11 8 13 / .5); }
   #bay > .sheet { z-index: 3; }
-  .sheet { inset: auto 0 0; width: auto; transform: none; padding: 4px 16px calc(12px + env(safe-area-inset-bottom)); }
+  /* on the way down the dark stays behind the readings until they are gone */
+  .sheet { inset: auto 0 0; width: auto; transform: none; padding: 4px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid transparent; transition: opacity .35s, background-color .3s .3s, border-color .3s .3s; }
   .sheet-head { min-height: 46px; align-items: center; justify-content: flex-start; padding: 0; border: 0; }
   .sheet-head { gap: 10px; }
   .sheet-head h2 { flex: none; }
   .sheet-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s var(--ease); }
   .sheet-body > div { overflow: hidden; min-height: 0; visibility: hidden; transition: visibility 0s .45s; }
-  .sheet[data-tall] { background: rgb(13 9 15 / .93); border-top: 1px solid var(--faint); }
+  .sheet[data-tall] { background-color: rgb(13 9 15 / .93); border-color: var(--faint); transition-delay: 0s; transition-duration: .35s, .12s, .12s; }
   .sheet[data-tall] .sheet-body { grid-template-rows: 1fr; }
   .sheet[data-tall] .sheet-body > div { visibility: visible; transition-delay: 0s; }
   .sheet-do { margin: 0; min-height: 44px; position: absolute; right: 16px; top: 5px; background: rgb(11 8 13 / .5); }
@@ -200,4 +203,5 @@ button { font: inherit; font-stretch: inherit; color: inherit; background: none;
   .gate { transition: opacity .5s, visibility 0s .5s; }
   .gate[data-open] { transform: none; opacity: 0; }
   .speech[data-thinking] .caret::after { animation: none; }
+  .sheet .sheet-body, .sheet .sheet-body > div, .sheet, .sheet[data-tall] { transition-duration: 0s; transition-delay: 0s; }
 }
