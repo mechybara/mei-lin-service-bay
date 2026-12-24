@@ -222,7 +222,11 @@ export class App {
         this.pinch = { d, x, y };
         return;
       }
-      if (this.mode === 'part' || this.mode === 'locked') this.service.move(p.x, p.y, e.timeStamp);
+      if (this.mode === 'part' || this.mode === 'locked') {
+        // one event per picture: on a slow machine most of what the hand did, and how fast, is folded up inside it
+        const all = e.getCoalescedEvents?.() ?? [];
+        for (const c of all.length ? all : [e]) this.service.move(c.clientX, c.clientY, c.timeStamp);
+      }
       if (this.mode === 'locked' && Math.hypot(p.x - this.from.x, p.y - this.from.y) > 30) { this.service.release(); this.mode = 'table'; }
       if (this.mode === 'table') {
         this.stage.view.turn(p.x - old.x, p.y - old.y);

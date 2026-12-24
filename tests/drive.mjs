@@ -62,15 +62,16 @@ export async function visit(browser, url, { w = 1280, h = 800, dpr = 0.35, aa = 
     async down(p) { if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] }); else { await page.mouse.move(p.x, p.y); await page.mouse.down(); } },
     async to(p) { if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }); else await page.mouse.move(p.x, p.y); },
     async up() { if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await page.mouse.up(); },
-    /** straight from a to b at a steady speed, css px per second */
+    /** straight from a to b at a steady speed, css px per second. A hand does not wait for the page to keep up */
     async glide(a, b, speed, step = 16) {
-      const d = Math.hypot(b.x - a.x, b.y - a.y), ms = (d / speed) * 1000, t0 = performance.now();
+      const d = Math.hypot(b.x - a.x, b.y - a.y), ms = (d / speed) * 1000, t0 = performance.now(), sent = [];
       for (;;) {
-        const k = Math.min(1, (performance.now() - t0) / ms), e = k;
-        await v.to({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
-        if (k >= 1) return;
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        sent.push(v.to({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }));
+        if (k >= 1) break;
         await wait(step);
       }
+      await Promise.all(sent);
     },
     async drag(a, b, speed = 400, rest = 90) { await v.down(a); await wait(rest); await v.glide(a, b, speed); await wait(rest); await v.up(); },
     /** take a worn part to where it will float */

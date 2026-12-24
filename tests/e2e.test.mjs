@@ -146,7 +146,7 @@ test('a whole service with the mouse', { timeout: 900000 }, async (t) => {
     const a = await v.at('where', 'port'), b = await v.at('seat', 'port'), far = { x: a.x + 120, y: a.y - 190 };
     await v.down(a); await v.glide(a, far, 500); await wait(150);
     await v.glide(far, b, 4200, 4);
-    await v.until(() => window.lines.some((l) => /slower\. line it up|too fast, it slipped|let it find the edge/.test(l)), null, 9000);
+    await v.until(() => window.lines.some((l) => /slower\. line it up|too fast, it slipped|let it find the edge/.test(l)), null, 30000);
     await v.up();
     const s = await v.state();
     assert.ok(s.off.includes('port'));
@@ -254,6 +254,57 @@ test('from the keyboard, with less motion', { timeout: 600000 }, async () => {
   for (let i = 0; i < 4; i++) await v.page.keyboard.press('ArrowRight');
   await v.until(() => window.probe.state().yaw > 0.2);
   says(await v.lines());
+  await clean(v); await v.close();
+});
+
+/** every piece of text that can be seen, and which of them run into each other or off the screen */
+const clashes = () => {
+  const seen = (n) => { for (let e = n; e && e !== document.body; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.15) return false; } return true; };
+  const walk = document.createTreeWalker(document.querySelector('#bay'), NodeFilter.SHOW_TEXT), all = [], bad = [];
+  while (walk.nextNode()) {
+    const text = walk.currentNode, of = text.parentElement;
+    if (!text.data.trim() || of.closest('.sr') || !seen(of)) continue;
+    const r = document.createRange(); r.selectNodeContents(text);
+    for (const b of r.getClientRects()) if (b.width > 1 && b.height > 1) all.push({ t: text.data.trim().slice(0, 32), of, x0: b.left + 1, x1: b.right - 1, y0: b.top + b.height * 0.2, y1: b.bottom - b.height * 0.2 });
+  }
+  const columns = [...document.querySelectorAll('.order, .sheet:not([data-empty])')].map((n) => n.getBoundingClientRect());
+  all.forEach((a, i) => {
+    if (a.of instanceof SVGElement && columns.some((c) => a.x0 < c.right && c.left < a.x1 && a.y0 < c.bottom && c.top < a.y1)) bad.push(`"${a.t}" floats into a column`);
+    if (!(a.of instanceof SVGElement) && (a.x0 < 0 || a.x1 > innerWidth || a.y0 < 0 || a.y1 > innerHeight)) bad.push(`"${a.t}" leaves the screen`);
+    for (const b of all.slice(i + 1)) if (a.of !== b.of && a.of.parentElement !== b.of.parentElement && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) bad.push(`"${a.t}" on "${b.t}"`);
+  });
+  return bad;
+};
+
+test('no words on top of other words, on any screen, near or far', { timeout: 400000 }, async (t) => {
+  const v = await visit(browser, site.url, { w: 1280, h: 720 });
+  /** once everything has faded in and out, and stays that way */
+  const tidy = async (where) => {
+    let bad, calm = 0;
+    for (let i = 0; i < 40 && calm < 4; i++) { await wait(250); bad = await v.page.evaluate(clashes); calm = bad.length ? 0 : calm + 1; }
+    assert.deepEqual(bad, [], where);
+  };
+  await v.wake();
+  for (const [w, h] of [[1280, 720], [1024, 768], [667, 375], [768, 1024], [390, 844], [320, 568]]) {
+    await t.test(`${w} × ${h}`, async () => {
+      await v.page.setViewportSize({ width: w, height: h });
+      for (const [off, focus] of [[[], null], [ORDER[0], 'top'], [ALL.slice(0, 14), 'port'], [ALL, null], [ALL, 'port']]) {
+        const where = `${off.length} off, ${focus ?? 'nothing'} chosen`;
+        await v.page.evaluate(([off, focus]) => {
+          const { restore, app } = window.probe;
+          restore(off); app.service.setFocus(focus);
+          app.speech.say({ text: 'look as long as you like. then put me back together. panel first.', lag: 0, rank: 9 });
+        }, [off, focus]);
+        await tidy(where);
+        if (!focus) continue;
+        const c = await v.at('seat', focus);
+        await v.page.evaluate(([x, y]) => { const c = document.querySelector('#view'); for (let i = 0; i < 9; i++) c.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY: -60, bubbles: true, cancelable: true })); }, [c.x, c.y]);
+        await v.until(() => window.probe.state().moving < 3);
+        await tidy(`${where}, close`);
+        await v.page.keyboard.press('0');
+      }
+    });
+  }
   await clean(v); await v.close();
 });
 

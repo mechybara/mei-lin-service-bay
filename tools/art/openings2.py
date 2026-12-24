@@ -1,7 +1,7 @@
 """rims, holes and extended interiors for the nine openings, in the front frame at K=2"""
 from compose import *
 from scipy.ndimage import gaussian_filter1d
-fr=dict(np.load('mask/front_polys.npz'))
+fr={k:to_front(k) for k in STATE}
 OUT={ # outer cut line of each removable shell (front px); sides run past the silhouette and are clipped by the body matte
  'faL':[(252,520),(275,518.5),(290,517),(305,517.5),(318,521.5),(330,528),(352,537),(345,600),(300,700),(282,752),(266,746),(250,743.5),(236,742),(216,741),(222,690),(236,600)],
  'faR':[(590,540),(606,533),(620,525),(634,519),(648,518),(662,519),(690,521),(702,600),(716,690),(722,742),(702,742),(688,743.5),(672,746),(656,752),(636,700),(596,600)],
