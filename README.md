@@ -30,7 +30,7 @@ npm run preview    # the built site, http://127.0.0.1:4173
 | Come closer | wheel | pinch | `+` and `-` |
 | Face front again | double click, or "face front" | double tap, or "face front" | `0` or Home |
 | See everything at once | "whole view" | "whole view" | Tab to "whole view", Enter |
-| Let go of the readings | move away | tap beside her | Esc |
+| Close the readings | Esc | tap beside her | Esc |
 
 On touch screens the first tap on a mark only chooses the part. "take it off" and "put it back" then do the work.
 
@@ -44,7 +44,7 @@ On touch screens the first tap on a mark only chooses the part. "take it off" an
 
 **Your hands.** Below 560 px/s she calls it gentle, above 1250 px/s hard. Thrown at her too fast, a part goes past its seat. A run of gentle, correct returns raises her warmth, and with it what she says. One rough part breaks the run, but it can be made good again. The numbers are at the top of `src/service/service.ts`; everything she says is in `src/service/voice.ts`.
 
-Sound is synthesised in the browser and off until you turn it on. With "reduce motion" set in the system, breathing, sway and long camera moves stop.
+Sound is synthesised in the browser and off until you turn it on. With "reduce motion" set in the system, sway stops, breathing nearly does, and the camera cuts instead of travelling.
 
 ## How the picture works
 
@@ -73,7 +73,7 @@ tests/               rules, end-to-end tests, screenshots
 
 ## The art
 
-`public/assets/` is generated. Change it through `tools/art/`, not by hand. The scripts run in a workspace folder that holds the plates as `src/front.png`, `feet.png`, `outfit.png`, `limbs.png`, `joints.png` and `port.png` (from `art/source/mei-front.webp` and `open-1-…` to `open-5-…`). They need Python with PyTorch, OpenCV, SciPy and pymatting, and run in this order:
+`public/assets/` is generated. Change it through `tools/art/`, not by hand. The scripts run in a workspace folder that holds the plates as `src/front.png`, `feet.png`, `outfit.png`, `limbs.png`, `joints.png` and `port.png` (from `art/source/mei-front.webp` and `open-1-…` to `open-5-…`). They need Python with PyTorch, OpenCV, SciPy and pymatting. What they make on the way comes to about 3 GB and is not in the repository. The order is:
 
 | Step | Scripts |
 |---|---|

@@ -150,7 +150,8 @@ export class Service {
     }
   }
 
-  aim(snap = false): void {
+  /** with less motion asked for, the picture cuts instead of travelling */
+  aim(snap = this.still): void {
     this.three.view.frame(this.overview ? this.layout.whole : this.layout.frames[this.stage], { snap, rate: this.overview ? 1.7 : 2.3 });
   }
 

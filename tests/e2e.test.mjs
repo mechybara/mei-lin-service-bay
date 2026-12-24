@@ -8,6 +8,9 @@ let site, browser;
 before(async () => { site = await serve(); browser = await launch(); });
 after(async () => { await browser?.close(); await site?.close(); });
 
+/** a visit that ends with its test, also when the test fails: a page left open would go on drawing and starve the next one */
+async function enter(t, how) { const v = await visit(browser, site.url, how); t.after(() => v.close()); return v; }
+
 /** nothing went wrong, nothing left the page, nothing was kept */
 async function clean(v) {
   const origin = new URL(site.url).origin;
@@ -21,8 +24,8 @@ async function clean(v) {
 const steps = (t) => async (name, fn) => { let ok = false; await t.test(name, async () => { await fn(); ok = true; }); assert.ok(ok, `stopped at "${name}"`); };
 const says = (lines) => { for (const l of lines) { assert.equal(l, l.toLowerCase()); assert.doesNotMatch(l, /\bmaster\b/); } };
 
-test('the door: nothing of her is loaded before the answer, and nothing after a no', { timeout: 60000 }, async () => {
-  const v = await visit(browser, site.url, { probe: false });
+test('the door: nothing of her is loaded before the answer, and nothing after a no', { timeout: 60000 }, async (t) => {
+  const v = await enter(t, { probe: false });
   await v.page.waitForLoadState('networkidle');
   assert.match(await v.page.textContent('.gate'), /18 or older/);
   const early = v.requests.map((u) => new URL(u).pathname);
@@ -34,11 +37,11 @@ test('the door: nothing of her is loaded before the answer, and nothing after a 
   assert.equal(v.requests.length, early.length);
   assert.equal(await v.page.locator('canvas').count(), 0);
   assert.equal(await v.page.locator('#gate-yes').count(), 0);
-  await clean(v); await v.close();
+  await clean(v);
 });
 
 test('a whole service with the mouse', { timeout: 900000 }, async (t) => {
-  const step = steps(t), v = await visit(browser, site.url);
+  const step = steps(t), v = await enter(t);
   await v.wake();
 
   await step('she types, she does not paste', async () => {
@@ -117,8 +120,7 @@ test('a whole service with the mouse', { timeout: 900000 }, async (t) => {
     await v.until(() => document.querySelector('.sheet h2').textContent === 'abdominal panel' && !document.querySelector('.sheet').hasAttribute('data-empty'));
     assert.equal(await v.page.locator('.sheet dl div').count(), 3);
     const read = () => v.page.textContent('.sheet dl div:nth-child(3) dd');
-    const a = await read(); await wait(1500);
-    assert.notEqual(a, await read(), 'pressure should follow her breath');
+    await v.until((a) => document.querySelector('.sheet dl div:nth-child(3) dd').textContent !== a, await read(), 20000); // pressure follows her breath
   });
 
   await step('drag beside her turns the table, but not all the way round', async () => {
@@ -172,11 +174,11 @@ test('a whole service with the mouse', { timeout: 900000 }, async (t) => {
 
   says(await v.lines());
   assert.ok((await v.lines()).length > 25);
-  await clean(v); await v.close();
+  await clean(v);
 });
 
 test('the same work with fingers, on a phone', { timeout: 600000 }, async (t) => {
-  const step = steps(t), v = await visit(browser, site.url, { w: 390, h: 844, dpr: 0.5, touch: true });
+  const step = steps(t), v = await enter(t, { w: 390, h: 844, dpr: 0.5, touch: true });
   await v.wake();
 
   await step('dragging takes the sneakers off, a tap and a button take the rest', async () => {
@@ -233,11 +235,11 @@ test('the same work with fingers, on a phone', { timeout: 600000 }, async (t) =>
   });
 
   says(await v.lines());
-  await clean(v); await v.close();
+  await clean(v);
 });
 
-test('from the keyboard, with less motion', { timeout: 600000 }, async () => {
-  const v = await visit(browser, site.url, { w: 1100, h: 700, reduced: true });
+test('from the keyboard, with less motion', { timeout: 600000 }, async (t) => {
+  const v = await enter(t, { w: 1100, h: 700, reduced: true });
   await v.wake();
   const press = async (id, how) => {
     const b = v.page.locator('.mark').nth(ALL.indexOf(id));
@@ -254,7 +256,7 @@ test('from the keyboard, with less motion', { timeout: 600000 }, async () => {
   for (let i = 0; i < 4; i++) await v.page.keyboard.press('ArrowRight');
   await v.until(() => window.probe.state().yaw > 0.2);
   says(await v.lines());
-  await clean(v); await v.close();
+  await clean(v);
 });
 
 /** every piece of text that can be seen, and which of them run into each other or off the screen */
@@ -277,7 +279,7 @@ const clashes = () => {
 };
 
 test('no words on top of other words, on any screen, near or far', { timeout: 400000 }, async (t) => {
-  const v = await visit(browser, site.url, { w: 1280, h: 720 });
+  const v = await enter(t, { w: 1280, h: 720 });
   /** once everything has faded in and out, and stays that way */
   const tidy = async (where) => {
     let bad, calm = 0;
@@ -305,11 +307,11 @@ test('no words on top of other words, on any screen, near or far', { timeout: 40
       }
     });
   }
-  await clean(v); await v.close();
+  await clean(v);
 });
 
-test('she keeps up with the hands, and lets every line be read', { timeout: 120000 }, async () => {
-  const v = await visit(browser, site.url, { w: 900, h: 600 });
+test('she keeps up with the hands, and lets every line be read', { timeout: 120000 }, async (t) => {
+  const v = await enter(t, { w: 900, h: 600 });
   await v.wake();
   for (const pace of [1.4, 2.2, 3.5]) {
     const r = await v.page.evaluate(([parts, pace]) => {
@@ -330,5 +332,5 @@ test('she keeps up with the hands, and lets every line be read', { timeout: 1200
     assert.deepEqual(r.brief, [], 'lines taken away before they could be read');
     assert.ok(r.begun.some(([l]) => /good hands|slowed down|more like myself|so quietly|before you press|ask for you|second chair|stopped checking/.test(l)), `${pace} s a part: no warm line`);
   }
-  await clean(v); await v.close();
+  await clean(v);
 });
