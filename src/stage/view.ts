@@ -132,6 +132,12 @@ export class View {
     m.matrixWorld.copy(m.matrixWorldInverse).invert();
   }
 
+  /** how far the picture still has to travel, css px */
+  get restless(): number {
+    const r = this.rect, g = this.goal, d = Math.max(Math.abs(r.x0 - g.x0), Math.abs(r.x1 - g.x1), Math.abs(r.y0 - g.y0), Math.abs(r.y1 - g.y1));
+    return d * this.scale + Math.abs(this.zoom - this.zoomGoal) * 400 + Math.abs(this.yaw - this.yawGoal) * 300;
+  }
+
   /** how much longer the lens is than at the full figure, 1 at rest */
   get reach(): number { return this.scale / (this.height / 1800); }
 

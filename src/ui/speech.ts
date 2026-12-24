@@ -22,6 +22,8 @@ export class Speech {
   get busy(): boolean { return this.line !== null || this.queue.length > 0; }
   /** true while letters are arriving */
   get talking(): boolean { return this.line !== null && this.wait <= 0 && this.at < this.line.text.length; }
+  /** nothing left to say or to finish saying */
+  get settled(): boolean { return this.queue.length === 0 && (this.line === null || this.at >= this.line.text.length); }
   get history(): string { return this.live.textContent ?? ''; }
 
   say(l: Line): void {

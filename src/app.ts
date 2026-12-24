@@ -64,6 +64,7 @@ export class App {
   private pinch = { d: 1, x: 0, y: 0 };
   private hoverAt: { x: number; y: number } | null = null;
   private lastTap = 0;
+  private picked: PartId | null = null;
   private spinV = 0;
 
   constructor(private readonly root: HTMLElement) {
@@ -77,7 +78,7 @@ export class App {
     ]);
     const cap = Math.min(2, devicePixelRatio || 1);
     this.dpr = Number(this.params.get('dpr')) || cap;
-    this.stage = new Stage(this.gl, assets, FONT, this.dpr >= 1.75 ? 2 : 4);
+    this.stage = new Stage(this.gl, assets, FONT, this.params.get('aa') === '0' ? 0 : this.dpr >= 1.75 ? 2 : 4);
     this.service = new Service(this.stage, (e) => this.on(e));
     this.leaders = new Leaders(this.stage, this.service);
     this.order = new Order(this.service, { pick: (id) => this.pick(id), hover: (id) => this.service.setHover(id), turn: () => this.turnRound() });
@@ -167,7 +168,8 @@ export class App {
   /** the index: straight to work with a mouse or keyboard, choose first on glass */
   private pick(id: PartId): void {
     const s = this.service;
-    if (this.coarse.matches && s.focus !== id) { s.setFocus(id); return; }
+    if (this.coarse.matches && (s.focus !== id || this.picked !== id)) { this.picked = id; s.setFocus(id); return; }
+    this.picked = null;
     this.leave();
     s.handle(id);
   }
@@ -205,7 +207,7 @@ export class App {
       if (this.touches.size > 2) return;
       this.from = { ...p, t: e.timeStamp };
       this.spinV = 0;
-      this.mode = this.service.down(p.x, p.y, e.pointerType === 'mouse' ? 5 : 20, performance.now());
+      this.mode = this.service.down(p.x, p.y, e.pointerType === 'mouse' ? 5 : 20, e.timeStamp);
       if (this.mode === 'table' && this.service.hover) this.service.setHover(null);
       this.cursor();
     });
@@ -220,7 +222,7 @@ export class App {
         this.pinch = { d, x, y };
         return;
       }
-      if (this.mode === 'part' || this.mode === 'locked') this.service.move(p.x, p.y, performance.now());
+      if (this.mode === 'part' || this.mode === 'locked') this.service.move(p.x, p.y, e.timeStamp);
       if (this.mode === 'locked' && Math.hypot(p.x - this.from.x, p.y - this.from.y) > 30) { this.service.release(); this.mode = 'table'; }
       if (this.mode === 'table') {
         this.stage.view.turn(p.x - old.x, p.y - old.y);
@@ -297,7 +299,10 @@ export class App {
     const avg = this.spent / this.frames, cap = Math.min(2, devicePixelRatio || 1);
     this.frames = 0; this.spent = 0;
     let next = this.dpr;
-    if (avg > 25) { next = Math.max(0.7, this.dpr * (avg > 45 ? 0.7 : 0.85)); this.patience = Math.min(64, this.patience * 2); this.steady = 0; }
+    if (avg > 25) {
+      if (this.dpr < 0.75 && this.stage.post.smooth) this.stage.post.plain();
+      next = Math.max(0.6, this.dpr * (avg > 45 ? 0.7 : 0.85)); this.patience = Math.min(64, this.patience * 2); this.steady = 0;
+    }
     else if (avg < 18.5 && this.dpr < cap && ++this.steady > this.patience) { next = Math.min(cap, this.dpr * 1.15); this.steady = 0; }
     if (Math.abs(next - this.dpr) > 0.02) { this.dpr = next; this.stage.resize(innerWidth, innerHeight, next); }
   }
@@ -350,10 +355,10 @@ export class App {
       where: (id: PartId) => this.leaders.centre(id),
       seat: (id: PartId) => { const p = this.stage.figure.parts[id]; return this.stage.view.toScreen(this.stage.figure.toWorld(new Vector3(p.seatC.x, p.seatC.y, 40)), { x: 0, y: 0, z: 0 }); },
       dock: (id: PartId) => { const d = this.service.states[id].dock; return this.stage.view.toScreen(this.stage.figure.toWorld(new Vector3(471 + d.x, d.y, 40 + d.z)), { x: 0, y: 0, z: 0 }); },
-      restore: (off: PartId[], dir?: 'open' | 'close') => { this.leaders.teach = false; this.seenWork = off.length > 0; this.pendingMove = -1; this.service.restore(off, dir); this.stage.view.frame(this.service.layout.frames[this.service.stage], { snap: true }); },
+      restore: (off: PartId[], dir?: 'open' | 'close') => { this.leaders.teach = false; this.seenWork = off.length > 0; this.pendingMove = -1; this.service.restore(off, dir); this.stage.view.frame(this.service.layout.frames[this.service.stage], { snap: true }); this.stage.view.update(0); },
       app: this,
       hit: (x: number, y: number) => this.service.hit(x, y, 5),
-      state: () => ({ awake: this.wokeUI, off: [...this.service.off], stage: this.service.stage, dir: this.service.dir, holding: this.service.holding, overview: this.service.overview, phase: Object.fromEntries(PARTS.map((id) => [id, this.service.states[id].phase])), care: this.voice.care, warmth: this.voice.warmth, streak: this.voice.streak, line: this.speech.history, yaw: this.stage.view.yaw, scale: this.stage.view.scale, dpr: this.dpr, busy: this.speech.busy, moving: Math.abs(this.stage.view.zoom - this.stage.view.zoomGoal) }),
+      state: () => ({ awake: this.wokeUI, off: [...this.service.off], stage: this.service.stage, dir: this.service.dir, holding: this.service.holding, overview: this.service.overview, phase: Object.fromEntries(PARTS.map((id) => [id, this.service.states[id].phase])), care: this.voice.care, warmth: this.voice.warmth, streak: this.voice.streak, line: this.speech.history, yaw: this.stage.view.yaw, scale: this.stage.view.scale, dpr: this.dpr, typing: !this.speech.settled, moving: this.pendingMove >= 0 ? 999 : this.stage.view.restless + Math.max(...PARTS.map((id) => { const v = this.service.states[id].v.length(); return v > 25 ? v : 0; })) }),
     };
   }
 }

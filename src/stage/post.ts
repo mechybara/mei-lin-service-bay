@@ -126,6 +126,10 @@ export class Post {
     for (let i = 0; i < LEVELS; i++) { const d = 2 ** (i + 1); this.down[i].setSize(f(w, d), f(h, d)); this.up[i].setSize(f(w, d), f(h, d)); }
   }
 
+  /** edge smoothing is half the cost of a picture when there is no graphics card */
+  get smooth(): boolean { return this.main.samples > 0; }
+  plain(): void { this.main.samples = 0; this.main.dispose(); }
+
   private pass(m: ShaderMaterial, target: WebGLRenderTarget | null, clear = false): void {
     this.quad.material = m;
     this.gl.setRenderTarget(target);

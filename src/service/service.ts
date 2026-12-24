@@ -30,6 +30,8 @@ export type ServiceEvent =
 /** hand speed bands, css px per second */
 export const GENTLE = 560;
 export const HARD = 1250;
+/** quicker than this and a part goes past its seat */
+const TOO_FAST = HARD * 0.86;
 const SNAP = 34;
 const MAGNET = 105;
 const LIFT = 74;
@@ -57,9 +59,11 @@ interface State {
   /** a run by itself, for the keyboard */
   auto: { t: number; dir: Dir } | null;
   power: number; flick: number;
+  /** times it went past its seat since it came off */
+  slips: number;
 }
 
-interface Grab { s: State; pointer: { x: number; y: number }; off: { x: number; y: number }; start: { x: number; y: number }; refused: boolean; near: boolean; block: number }
+interface Grab { s: State; pointer: { x: number; y: number }; off: { x: number; y: number }; start: { x: number; y: number }; refused: boolean; near: boolean; /** went past its seat too fast: out and in again */ slip: boolean; block: number }
 
 export class Service {
   readonly off = new Set<PartId>();
@@ -78,6 +82,8 @@ export class Service {
 
   private grab: Grab | null = null;
   private speed = 0;
+  /** the fastest the hand has been a moment ago. A fling that stops dead on the seat is still a fling */
+  private recent = 0;
   private last = { x: 0, y: 0, t: 0 };
   private readonly m = new Matrix4();
   private readonly tmp = new Vector3();
@@ -88,7 +94,7 @@ export class Service {
   constructor(private readonly three: Stage, private readonly emit: (e: ServiceEvent) => void) {
     this.layout = layoutFor(three.view.width, three.view.height);
     PARTS.forEach((id, i) => {
-      this.states[id] = { id, mesh: three.figure.parts[id], phase: 'seated', v: new Vector3(), dock: this.layout.near[id], seed: i * 1.7, front: 0, hot: 0, lag: new Vector3(), auto: null, power: 0, flick: 0 };
+      this.states[id] = { id, mesh: three.figure.parts[id], phase: 'seated', v: new Vector3(), dock: this.layout.near[id], seed: i * 1.7, front: 0, hot: 0, lag: new Vector3(), auto: null, power: 0, flick: 0, slips: 0 };
     });
   }
 
@@ -195,7 +201,7 @@ export class Service {
   /** a finger or the mouse goes down. Returns whether a part has been taken hold of; if not, the drag belongs to the table */
   down(x: number, y: number, reach: number, now: number): 'part' | 'locked' | 'table' {
     const id = this.hit(x, y, reach);
-    this.speed = 0; this.last = { x, y, t: now };
+    this.speed = 0; this.recent = 0; this.last = { x, y, t: now };
     if (!id) return 'table';
     this.setFocus(id);
     const s = this.states[id];
@@ -203,13 +209,13 @@ export class Service {
     if (s.phase === 'seated') {
       const locked = !this.can(id);
       const at = this.three.view.pick(x, y, 40, this.three.figure.root, new Vector3());
-      this.grab = { s, pointer: { x, y }, off: { x: 0, y: 0 }, start: { x: at.x, y: at.y }, refused: false, near: false, block: 0 };
+      this.grab = { s, pointer: { x, y }, off: { x: 0, y: 0 }, start: { x: at.x, y: at.y }, refused: false, near: false, slip: false, block: 0 };
       s.phase = 'latched';
       if (!locked) this.emit({ t: 'latch', id });
       return locked ? 'locked' : 'part';
     }
     const at = this.three.view.pick(x, y, 40 + s.mesh.pos.z, this.three.figure.root, new Vector3());
-    this.grab = { s, pointer: { x, y }, off: { x: s.mesh.pos.x - at.x, y: s.mesh.pos.y - at.y }, start: { x: at.x, y: at.y }, refused: false, near: true, block: 0 };
+    this.grab = { s, pointer: { x, y }, off: { x: s.mesh.pos.x - at.x, y: s.mesh.pos.y - at.y }, start: { x: at.x, y: at.y }, refused: false, near: true, slip: false, block: 0 };
     s.phase = 'held';
     this.emit({ t: 'lift', id });
     return 'part';
@@ -220,6 +226,7 @@ export class Service {
     const v = Math.hypot(x - this.last.x, y - this.last.y) / dt;
     const k = 1 - Math.exp(-dt / 0.055);
     this.speed += (Math.min(v, 6000) - this.speed) * k;
+    this.recent = Math.max(this.recent, this.speed);
     this.last = { x, y, t: now };
     if (this.grab) this.grab.pointer = { x, y };
   }
@@ -228,20 +235,31 @@ export class Service {
   release(): void {
     const g = this.grab;
     if (!g) return;
+    // a quick flick can begin and end between two pictures: it still counts
+    if (g.s.phase === 'latched') this.drag(g, 1 / 60);
     this.grab = null; this.wrong = null;
     if (g.s.phase === 'latched') { g.s.phase = 'seated'; if (this.can(g.s.id)) this.emit({ t: 'letgo', id: g.s.id }); }
     else if (g.s.phase === 'held') this.drop(g);
   }
 
   private drop(g: Grab): void {
-    const s = g.s, p = s.mesh.pos, dist = Math.hypot(p.x, p.y);
-    if (this.isOff(s.id) && dist < MAGNET * 0.85 && g.near) {
+    const s = g.s, at = this.three.view.pick(g.pointer.x, g.pointer.y, 40 + s.mesh.pos.z, this.three.figure.root, this.tmp);
+    // where the hand let go decides, not where the part had got to: it trails behind on a quick pull
+    if (g.near && Math.hypot(at.x + g.off.x, at.y + g.off.y) < MAGNET * 0.85) {
       const needs = needsOn(s.id, this.off);
-      if (!needs.length && this.speed < HARD) { this.seat(s, Math.min(this.speed, GENTLE - 1)); return; }
       if (needs.length) this.emit({ t: 'locked', id: s.id, needs, how: 'on' });
+      else if (!this.slipped(s)) { this.seat(s, this.recent); return; }
     }
     s.phase = 'docked';
     this.emit({ t: 'dock', id: s.id });
+  }
+
+  /** too fast to line up: the first time it goes past and is handed back, after that it gives in, and you hear it */
+  private slipped(s: State): boolean {
+    if (this.recent < TOO_FAST || s.slips > 0) return false;
+    s.slips++;
+    this.emit({ t: 'fast', id: s.id });
+    return true;
   }
 
   setHover(id: PartId | null): void { if (id === this.hover) return; this.hover = id; if (id) this.setFocus(id); this.emit({ t: 'hover', id }); }
@@ -264,7 +282,7 @@ export class Service {
   private free(s: State, speed: number): void {
     s.phase = 'held'; this.wrong = null;
     this.off.add(s.id);
-    s.flick = 0.55;
+    s.flick = 0.55; s.slips = 0;
     this.dir = 'open';
     this.emit({ t: 'free', id: s.id, speed, pace: paceOf(speed) });
     this.progress('open');
@@ -310,6 +328,7 @@ export class Service {
   update(dt: number, t: number, now: number): void {
     const { figure, desk } = this.three;
     if (now - this.last.t > 60) this.speed = damp(this.speed, 0, 14, dt);
+    this.recent = Math.max(this.speed, damp(this.recent, 0, 3, dt));
     const g = this.grab;
     if (g) this.drag(g, dt);
     for (const id of PARTS) this.step(this.states[id], dt, t);
@@ -354,8 +373,8 @@ export class Service {
     let tx = at.x + g.off.x, ty = at.y + g.off.y, tz = LIFT;
     const want = Math.hypot(tx, ty), dist = Math.hypot(p.pos.x, p.pos.y);
     const home = this.isOff(s.id);
-    if (home && want > MAGNET * 1.25) g.near = true;
-    if (home && g.near && want < MAGNET && g.block <= 0) {
+    if (home && want > MAGNET * 1.25) { g.near = true; g.slip = false; }
+    if (home && g.near && want < MAGNET) {
       const needs = needsOn(s.id, this.off);
       if (needs.length) {
         if (!g.refused && want < MAGNET * 0.7) { g.refused = true; this.emit({ t: 'locked', id: s.id, needs, how: 'on' }); }
@@ -364,17 +383,15 @@ export class Service {
         const pullIn = ss(MAGNET, SNAP * 0.6, want);
         tx *= 1 - 0.8 * pullIn; ty *= 1 - 0.8 * pullIn; tz = LIFT * (1 - 0.72 * pullIn);
         if (dist < SNAP * 1.5 && want < MAGNET * 0.66) {
-          if (this.speed > HARD * 0.86) {
-            // too fast to line up: it slips past and is handed back
+          if (this.slipped(s)) {
             const a = Math.atan2(p.pos.y || 1, p.pos.x || 1);
             s.v.set(Math.cos(a) * 900, Math.sin(a) * 900, 500);
-            g.block = 0.45; g.near = true;
-            this.emit({ t: 'fast', id: s.id });
-          } else if (this.speed < GENTLE * 1.25 || dist < SNAP * 0.4) { this.seat(s, this.speed); return; }
+            g.block = 0.45; g.near = false; g.slip = true;
+          } else if (this.recent < GENTLE * 1.25 || dist < SNAP * 0.4) { this.seat(s, this.recent); return; }
         }
       }
     }
-    if (g.block > 0) { const k = Math.max(want, 1); tx = (tx / k) * Math.max(want, MAGNET); ty = (ty / k) * Math.max(want, MAGNET); }
+    if (g.slip && want < MAGNET) { const a = Math.atan2(p.pos.y || 1, p.pos.x || 1); tx = Math.cos(a) * MAGNET; ty = Math.sin(a) * MAGNET; }
     this.spring(s, tx, ty, tz, g.block > 0 ? 9 : 21, g.block > 0 ? 0.6 : 1, dt);
   }
 

@@ -9,7 +9,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node tests/e2e.mjs"
+    "test": "npm run build && node --test --test-reporter=spec tests/rules.test.mjs tests/e2e.test.mjs",
+    "test:rules": "node --test --test-reporter=spec tests/rules.test.mjs",
+    "test:e2e": "npm run build && node --test --test-reporter=spec tests/e2e.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/martian-mono": "5.3.1",

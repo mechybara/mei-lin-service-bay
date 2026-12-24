@@ -1,0 +1,258 @@
+// the built site, start to finish, with a mouse, with fingers and from the keyboard
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { launch, ORDER, serve, visit, wait } from './drive.mjs';
+
+const ALL = ORDER.flat();
+let site, browser;
+before(async () => { site = await serve(); browser = await launch(); });
+after(async () => { await browser?.close(); await site?.close(); });
+
+/** nothing went wrong, nothing left the page, nothing was kept */
+async function clean(v) {
+  const origin = new URL(site.url).origin;
+  assert.deepEqual(v.errors, []);
+  assert.deepEqual(await v.page.evaluate(() => window.violations), []);
+  assert.deepEqual(v.requests.filter((u) => !u.startsWith(origin) && !u.startsWith(`blob:${origin}`) && !u.startsWith('data:')), []);
+  assert.deepEqual(await v.ctx.cookies(), []);
+  assert.deepEqual(await v.page.evaluate(async () => [localStorage.length, sessionStorage.length, (await indexedDB.databases()).length, (await caches.keys()).length]), [0, 0, 0, 0]);
+}
+/** steps lean on each other: the first one that fails ends the visit */
+const steps = (t) => async (name, fn) => { let ok = false; await t.test(name, async () => { await fn(); ok = true; }); assert.ok(ok, `stopped at "${name}"`); };
+const says = (lines) => { for (const l of lines) { assert.equal(l, l.toLowerCase()); assert.doesNotMatch(l, /\bmaster\b/); } };
+
+test('the door: nothing of her is loaded before the answer, and nothing after a no', { timeout: 60000 }, async () => {
+  const v = await visit(browser, site.url, { probe: false });
+  await v.page.waitForLoadState('networkidle');
+  assert.match(await v.page.textContent('.gate'), /18 or older/);
+  const early = v.requests.map((u) => new URL(u).pathname);
+  assert.deepEqual(early.filter((u) => /app-|mei\.|webp/.test(u)), []);
+  assert.equal(await v.page.locator('canvas').count(), 0);
+  await v.page.click('#gate-no');
+  await v.page.waitForSelector('text=Then the door stays closed.');
+  await wait(800);
+  assert.equal(v.requests.length, early.length);
+  assert.equal(await v.page.locator('canvas').count(), 0);
+  assert.equal(await v.page.locator('#gate-yes').count(), 0);
+  await clean(v); await v.close();
+});
+
+test('a whole service with the mouse', { timeout: 900000 }, async (t) => {
+  const step = steps(t), v = await visit(browser, site.url);
+  await v.wake();
+
+  await step('she types, she does not paste', async () => {
+    const seen = new Set();
+    await v.until(() => window.lines.length > 0);
+    for (let i = 0; i < 80 && !(await v.page.evaluate(() => document.querySelector('.speech').hasAttribute('data-done'))); i++) { seen.add(await v.page.textContent('.speech .said')); await wait(60); }
+    assert.equal((await v.lines())[0], "hello, user. i'm awake.");
+    assert.ok(seen.size >= 4, `saw ${seen.size} stages of typing`);
+  });
+
+  await step('out of order is refused', async () => {
+    await v.calm();
+    const from = await v.grip('sockL');
+    await v.drag(from, { x: from.x - 240, y: from.y }, 380);
+    await v.until(() => window.lines.some((l) => /right sneaker/.test(l)));
+    assert.deepEqual((await v.state()).off, []);
+  });
+
+  await step('pulled across her body is refused', async () => {
+    await v.calm();
+    const from = await v.at('seat', 'shoeL');
+    await v.down(from); await v.glide(from, { x: from.x + 220, y: from.y - 30 }, 380);
+    await v.until(() => window.lines.some((l) => /outward|follow the arrow/.test(l)));
+    await v.up();
+    assert.deepEqual((await v.state()).off, []);
+  });
+
+  await step('all fifteen come off by dragging outward, and float on hairlines', async () => {
+    const off = [];
+    for (const id of ALL) {
+      await v.take(id);
+      off.push(id);
+      const s = await v.state();
+      assert.deepEqual([...s.off].sort(), [...off].sort(), `after ${id}`);
+    }
+    await v.calm();
+    await v.page.click('text=whole view');
+    await v.calm();
+    await v.until(() => [...document.querySelectorAll('.leaders > g')].filter((g) => g.style.display !== 'none' && g.querySelector('.lead')?.style.opacity > 0.5).length === 15, null, 9000);
+    await v.page.click('text=close view');
+    const s = await v.state();
+    assert.equal(s.stage, 4);
+    assert.ok(s.care > 0.9, `care ${s.care} after a gentle service`);
+  });
+
+  await step('a quick pull takes a part off for good', async () => {
+    const before = ORDER.slice(0, 2).flat();
+    // at sixty pictures a second whatever this machine draws: the part trails the hand, and must not count as brought home
+    const back = await v.page.evaluate((before) => {
+      const { app, restore, seat } = window.probe, s = app.service, back = [];
+      for (const speed of [500, 1000, 1800, 3000]) for (let far = 60; far <= 320; far += 20) {
+        restore(before);
+        const a = seat('faR'); let t = performance.now(), d = 0;
+        s.down(a.x, a.y, 5, t);
+        while (d < far) { d = Math.min(far, d + speed / 60); t += 1000 / 60; s.move(a.x + d, a.y, t); app.advance(1 / 60); }
+        s.release();
+        if (!s.isOff('faR')) back.push(`${speed} px/s over ${far} px`);
+      }
+      return back;
+    }, before);
+    assert.deepEqual(back, []);
+    // and a flick that begins and ends between two pictures
+    await v.page.evaluate((off) => window.probe.restore(off), before);
+    for (const id of ['faR', 'shL']) {
+      await v.calm();
+      const a = await v.at('seat', id), side = id.endsWith('R') ? 1 : -1;
+      await v.down(a); await v.to({ x: a.x + side * 40, y: a.y }); await v.to({ x: a.x + side * 150, y: a.y }); await v.up();
+      assert.ok((await v.state()).off.includes(id), `${id} went back on`);
+    }
+    await v.page.evaluate((off) => window.probe.restore(off), ALL);
+    await v.calm();
+  });
+
+  await step('there are readings for the part in hand', async () => {
+    await v.page.hover('.mark[aria-label="Put the abdominal panel back"]');
+    await v.until(() => document.querySelector('.sheet h2').textContent === 'abdominal panel' && !document.querySelector('.sheet').hasAttribute('data-empty'));
+    assert.equal(await v.page.locator('.sheet dl div').count(), 3);
+    const read = () => v.page.textContent('.sheet dl div:nth-child(3) dd');
+    const a = await read(); await wait(1500);
+    assert.notEqual(a, await read(), 'pressure should follow her breath');
+  });
+
+  await step('drag beside her turns the table, but not all the way round', async () => {
+    const p = { x: 1010, y: 640 };
+    assert.equal(await v.hit(p), null);
+    await v.drag(p, { x: p.x - 700, y: p.y }, 900);
+    await wait(900);
+    const { yaw } = await v.state();
+    assert.ok(yaw < -0.4 && yaw > -0.62, `yaw ${yaw}`);
+    await v.page.click('text=face front');
+    await v.until(() => Math.abs(window.probe.state().yaw) < 0.02);
+  });
+
+  await step('going back starts with the panel', async () => {
+    await v.page.click('text=reassemble');
+    await v.calm();
+    await v.home('hiR');
+    await wait(400);
+    assert.equal((await v.state()).off.length, 15);
+    await v.until(() => window.lines.some((l) => /abdominal panel/.test(l) && /first|before that/.test(l)));
+  });
+
+  await step('thrown at her, it goes past', async () => {
+    await v.calm();
+    const a = await v.at('where', 'port'), b = await v.at('seat', 'port'), far = { x: a.x + 120, y: a.y - 190 };
+    await v.down(a); await v.glide(a, far, 500); await wait(150);
+    await v.glide(far, b, 4200, 4);
+    await v.until(() => window.lines.some((l) => /slower\. line it up|too fast, it slipped|let it find the edge/.test(l)), null, 9000);
+    await v.up();
+    const s = await v.state();
+    assert.ok(s.off.includes('port'));
+    assert.equal(s.streak, 0);
+  });
+
+  await step('slow and in order, everything goes home and she warms up', async () => {
+    const heat = [];
+    for (const id of [...ALL].reverse()) {
+      await v.home(id);
+      const s = await v.state();
+      assert.ok(!s.off.includes(id), `${id} did not go back`);
+      heat.push(s.warmth);
+      await v.until(() => !window.probe.state().typing, null, 30000);
+    }
+    assert.ok(heat.every((h, i) => i === 0 || h >= heat[i - 1]), `warmth ${heat.map((h) => h.toFixed(2))}`);
+    assert.ok(heat.at(-1) > 0.95);
+    await v.until(() => window.lines.some((l) => /if you ever want to do that again/.test(l)), null, 60000);
+    const lines = await v.lines();
+    for (const l of [/you've got good hands, user|you slowed down for that one/, /more like myself|so quietly|line it up before you press/, /ask for you again|stay a bit|just enjoying this/]) assert.ok(lines.some((x) => l.test(x)), String(l));
+    assert.ok((await v.state()).overview);
+  });
+
+  says(await v.lines());
+  assert.ok((await v.lines()).length > 25);
+  await clean(v); await v.close();
+});
+
+test('the same work with fingers, on a phone', { timeout: 600000 }, async (t) => {
+  const step = steps(t), v = await visit(browser, site.url, { w: 390, h: 844, dpr: 0.5, touch: true });
+  await v.wake();
+
+  await step('dragging takes the sneakers off, a tap and a button take the rest', async () => {
+    await v.take('shoeL'); await v.take('shoeR');
+    assert.deepEqual((await v.state()).off, ['shoeL', 'shoeR']);
+    for (const id of ['sockL', 'sockR']) {
+      await v.calm();
+      const mark = v.page.locator('.order li[data-now] .mark').nth(id === 'sockL' ? 2 : 3);
+      await mark.tap();
+      await v.until(() => !document.querySelector('.sheet').hasAttribute('data-empty'));
+      await v.page.locator('.sheet-do').tap();
+      await v.until((i) => window.probe.state().off.includes(i), id, 30000);
+    }
+    assert.equal((await v.state()).stage, 1);
+  });
+
+  await step('two fingers come closer', async () => {
+    await v.calm();
+    const { scale } = await v.state();
+    await v.pinch({ x: 195, y: 420 }, 90, 220);
+    await v.until((s) => window.probe.state().scale > s * 1.5, scale);
+    assert.equal((await v.state()).off.length, 4);
+    await v.page.click('text=face front');
+    await v.until((s) => window.probe.state().scale < s * 1.05, scale);
+  });
+
+  await step('one finger beside her turns the table', async () => {
+    await v.calm();
+    const p = { x: 30, y: 590 };
+    assert.equal(await v.hit(p), null);
+    await v.drag(p, { x: 250, y: 600 }, 600);
+    await v.until(() => window.probe.state().yaw > 0.2);
+    await v.page.click('text=face front');
+    await v.calm();
+  });
+
+  await step('the readings open from the bottom', async () => {
+    await v.page.locator('.order li[data-now] .mark').first().tap();
+    await v.page.locator('.sheet-open').tap();
+    await v.page.waitForSelector('.sheet[data-tall]');
+    await v.until(() => { const r = document.querySelector('.sheet-note').getBoundingClientRect(); return r.height > 10 && r.top > innerHeight / 2 && r.bottom < innerHeight; }, null, 9000);
+    assert.equal((await v.state()).off.length, 4, 'the first tap only chooses');
+    await v.page.touchscreen.tap(195, 200);
+    await v.page.waitForSelector('.sheet:not([data-tall])');
+  });
+
+  await step('through to the panel', async () => {
+    for (const id of ORDER.slice(1).flat()) { await v.take(id); assert.ok((await v.state()).off.includes(id), id); }
+    assert.equal((await v.state()).off.length, 15);
+    await v.calm();
+    await v.page.locator('.order-turn').tap();
+    await v.home('port');
+    assert.equal((await v.state()).off.length, 14);
+  });
+
+  says(await v.lines());
+  await clean(v); await v.close();
+});
+
+test('from the keyboard, with less motion', { timeout: 600000 }, async () => {
+  const v = await visit(browser, site.url, { w: 1100, h: 700, reduced: true });
+  await v.wake();
+  const press = async (id, how) => {
+    const b = v.page.locator('.mark').nth(ALL.indexOf(id));
+    await b.focus(); await v.page.keyboard.press('Enter');
+    await v.until(([i, h]) => window.probe.state().off.includes(i) === (h === 'off'), [id, how], 30000);
+    await v.until((i) => ['docked', 'seated'].includes(window.probe.state().phase[i]), id, 30000);
+  };
+  for (const id of ALL) await press(id, 'off');
+  assert.equal((await v.state()).off.length, 15);
+  await v.page.locator('.order-turn').focus(); await v.page.keyboard.press('Enter');
+  for (const id of [...ALL].reverse()) await press(id, 'on');
+  assert.deepEqual((await v.state()).off, []);
+  await v.page.locator('#view').focus();
+  for (let i = 0; i < 4; i++) await v.page.keyboard.press('ArrowRight');
+  await v.until(() => window.probe.state().yaw > 0.2);
+  says(await v.lines());
+  await clean(v); await v.close();
+});
