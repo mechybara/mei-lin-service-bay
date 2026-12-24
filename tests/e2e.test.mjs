@@ -130,8 +130,12 @@ test('a whole service with the mouse', { timeout: 900000 }, async (t) => {
     await wait(900);
     const { yaw } = await v.state();
     assert.ok(yaw < -0.4 && yaw > -0.62, `yaw ${yaw}`);
-    await v.page.click('text=face front');
+    await v.page.keyboard.press('Home');
     await v.until(() => Math.abs(window.probe.state().yaw) < 0.02);
+    const ring = () => v.page.evaluate(() => { const c = document.querySelector('#view'); return [document.activeElement === c, getComputedStyle(c).outlineStyle]; });
+    assert.deepEqual(await ring(), [true, 'none'], 'no frame round the picture while the mouse is in use');
+    await v.page.keyboard.press('Shift+Tab'); await v.page.keyboard.press('Tab');
+    assert.deepEqual(await ring(), [true, 'solid'], 'but there is one for the Tab key');
   });
 
   await step('going back starts with the panel', async () => {

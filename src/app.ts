@@ -196,6 +196,7 @@ export class App {
     c.addEventListener('pointerdown', (e) => {
       if (!this.wokeUI || (e.pointerType === 'mouse' && e.button !== 0)) return;
       try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointers cannot be captured */ }
+      flag(c, 'data-hand', true);
       const p = xy(e);
       this.touches.set(e.pointerId, p);
       this.sheet.expand(false);
@@ -276,6 +277,8 @@ export class App {
       const f = k[e.key];
       if (f) { e.preventDefault(); f(); }
     });
+    // the focus ring runs round the whole picture: only for those who get about with Tab
+    addEventListener('keydown', (e) => { if (e.key === 'Tab') flag(c, 'data-hand', false); });
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.sheet.expand(false); this.service.setFocus(null); } });
     this.wholeBtn.addEventListener('click', () => { this.userOverview = !this.service.overview; this.pendingMove = -1; this.service.setOverview(this.userOverview); });
     this.frontBtn.addEventListener('click', () => this.reset());
