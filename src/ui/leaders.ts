@@ -9,6 +9,9 @@ import { flag, svg } from './dom';
 
 /** where a line meets her, when the middle of the seat would draw it across her body or lose it in her hair. Plate px */
 const PIN: Partial<Record<PartId, [number, number]>> = { top: [366, 466], skirt: [604, 668], soL: [310, 331] };
+/** names that would run over her: the forearm shells hang beside her hands, the shoulder covers beside her arms */
+const OUTWARD: Partial<Record<PartId, number>> = { faL: -1, faR: 1 };
+const ABOVE: readonly PartId[] = ['soL', 'soR'];
 interface P2 { x: number; y: number; z: number }
 interface Lead { g: SVGGElement; path: SVGPathElement; pin: SVGRectElement; no: SVGTextElement; name: SVGTextElement; root: Vector3; o: number; line: number; shown: boolean }
 const f1 = (n: number) => n.toFixed(1);
@@ -89,7 +92,8 @@ export class Leaders {
       }
       l.path.setAttribute('d', d);
       l.pin.setAttribute('transform', `translate(${f1(S.x)} ${f1(S.y)})`);
-      const { insets, width, height } = three.view, y = C.y + hh + 14, half = NAMES[id].length * 3.5 + 8, x = Math.min(width - half, Math.max(half, C.x));
+      const { insets, width, height } = three.view, y = wide && ABOVE.includes(id) ? C.y - hh - 22 : C.y + hh + 14;
+      const half = NAMES[id].length * 3.5 + 8, x = Math.min(width - half, Math.max(half, C.x + (OUTWARD[id] ?? 0) * Math.max(0, half - 8 - hw)));
       l.no.setAttribute('x', f1(C.x)); l.no.setAttribute('y', f1(y));
       l.name.setAttribute('x', f1(x)); l.name.setAttribute('y', f1(y + 14));
       const hot = service.focus === id || st.phase === 'held';
