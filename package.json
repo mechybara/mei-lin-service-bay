@@ -1,0 +1,26 @@
+{
+  "name": "mei-lin-service-bay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive, careful disassembly of the Mechydyne ML-0027. Local static site.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/martian-mono": "5.3.1",
+    "@fontsource/averia-serif-libre": "5.3.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/three": "0.188.0",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}
