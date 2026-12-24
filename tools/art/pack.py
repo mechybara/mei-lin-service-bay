@@ -48,11 +48,12 @@ def cone(z, L, blur=1.0):
         if float(np.abs(m - z).max()) < .02: break
         z = m
     return G(z, blur)
-def mend(rgb, a, t=.25):
-    """pinholes and a saw-toothed outline in an unmixed sheer layer: refill from inside, redraw the edge as one smooth curve"""
+def mend(rgb, a, hid, t=.25):
+    """under the hair the sheer layer is a reconstruction with pinholes and a saw-toothed outline: refill it from inside and
+    redraw its edge as one smooth curve. Everything that can be seen stays exactly as it was solved"""
     from scipy.ndimage import binary_fill_holes
     solid = binary_fill_holes(cv2.morphologyEx((a > t).astype(np.uint8), cv2.MORPH_CLOSE, E(4)) > 0); S = ss(.32, .68, G(solid.astype(np.float32), 1.9)); core = ((cv2.erode(solid.astype(np.uint8), E(3)) > 0) & (a > t + .08)).astype(np.float32)
-    f = pushpull(np.dstack([rgb, a[..., None]]), core); k = core[..., None]; r = np.dstack([rgb, a[..., None]]) * k + f * (1 - k); return np.clip(r[..., :3], 0, 1), np.clip(r[..., 3], 0, 1) * S
+    q = np.dstack([rgb, a[..., None]]); f = pushpull(q, core); k = core[..., None]; r = q * k + f * (1 - k); r[..., 3] *= S; h = np.clip(hid, 0, 1)[..., None]; r = q * (1 - h) + r * h; return np.clip(r[..., :3], 0, 1), np.clip(r[..., 3], 0, 1)
 def index(i, n): return dict(idx=put(i.astype('<u4' if n > 65535 else '<u2')), wide=bool(n > 65535))
 def rings(m):
     cs, _ = cv2.findContours((m > .5).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); c = max(cs, key=cv2.contourArea)[:, 0].astype(np.float64); return (c + .5) / K - .5
@@ -75,7 +76,7 @@ class Atlas:
         save(name, C, A, q); save_n(name + '-n', Nn, np.maximum(A, 0), Em); return R, [s.w, Hh]
 
 if __name__ == '__main__':
-    B = np.load('out/layer_body2.npy').astype(np.float32); Hd = np.load('out/layer_head2.npy').astype(np.float32)
+    B = np.load('out/layer_body2.npy').astype(np.float32); Hd = np.load('out/layer_head3.npy').astype(np.float32)
     sp = (X1 > 303) & (X1 < 313) & (Y1 > 283) & (Y1 < 293) & (Hd[..., :3].max(2) < .24); Hd[..., 3] *= 1 - np.clip(dil(sp.astype(np.float32), 2), 0, 1) # a stray speck of matte on her right sleeve
     Zb, Zh, Zf = [np.load(f'geo/Z_{n}.npy').astype(np.float32) for n in ('body', 'head', 'front')]
     Nb, Nh, Nf = [np.load(f'geo/N_{n}.npy').astype(np.float32) for n in ('body', 'head', 'front')]
@@ -136,7 +137,9 @@ if __name__ == '__main__':
         n, pb = PC[k]; ck = CROP.get(k, 'shell_' + k); mc = dmeta[ck][1]
         if k in worn: w = np.load(f'out/{worn[k]}.npy').astype(np.float32); sc, sa, sn = w[..., :3], np.clip(w[..., 3], 0, 1), Nf
         else: sc, sa, sn = B[..., :3], np.clip(np.load(f'out/shellmask_{k}.npy').astype(np.float32), 0, 1), Nb
-        if k == 'top': sc, sa = mend(sc, sa)
+        if k == 'top': sc, sa = mend(sc, sa, np.load('out/top_edge2.npy').astype(np.float32)[..., 1])
+        if k[:4] == 'shoe': # hairline slivers the matte left along the sock
+            sa = sa * G(dil(cv2.morphologyEx((sa > .5).astype(np.uint8), cv2.MORPH_OPEN, E(3)).astype(np.float32), 4), .8)
         if k in SHELL: # one island only: no slivers of whatever the outline also crossed
             nn, lb, st_, _ = cv2.connectedComponentsWithStats((sa > .3).astype(np.uint8)); sa = sa * G(dil((lb == 1 + int(np.argmax(st_[1:, 4]))).astype(np.float32), 3), .8)
         sb = bbox(sa); s1 = (slice(sb[1], sb[3]), slice(sb[0], sb[2])); at.add(k + '/s', sc[s1], sa[s1], (sn if k not in ('sockL', 'sockR') else Nf * .5 + Nb * .5)[s1])
