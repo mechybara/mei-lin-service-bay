@@ -85,7 +85,9 @@ export class App {
 
     const unit = el('header.unit.ui', {}, el('p.unit-name', {}, 'Mei Lin'), el('p.unit-model', {}, 'ML-0027', el('br'), el('span.unit-line', {}, 'Social Line')));
     const tools = el('div.tools.ui', { role: 'group', 'aria-label': 'View' }, this.frontBtn, this.wholeBtn, this.soundBtn);
-    this.root.append(this.canvas, this.leaders.node, unit, this.order.node, this.sheet.node, this.speech.node, this.speech.live, this.hint, tools);
+    const credits = document.querySelector('.gate .credits')!.cloneNode(true) as HTMLElement;
+    credits.classList.add('ui');
+    this.root.append(this.canvas, this.leaders.node, unit, this.order.node, this.sheet.node, this.speech.node, this.speech.live, this.hint, tools, credits);
     this.root.dataset.asleep = '';
     this.root.hidden = false;
     text(this.hint, this.coarse.matches ? 'Pull a part outward to free it. Drag beside her to turn the table, pinch to come closer.' : 'Pull a part outward to free it. Drag beside her to turn the table, scroll to come closer.');

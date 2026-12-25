@@ -115,7 +115,7 @@ They drive the built site with a mouse, with fingers and from the keyboard: ever
 
 ## Privacy
 
-The gate says the page stores nothing and sends nothing. The built page carries a content security policy that holds it to that: scripts, fonts, images and requests only from its own origin. Fonts are bundled. No part of her is loaded before the answer at the door, and none after a no.
+The gate says the page stores nothing and sends nothing. The built page carries a content security policy that holds it to that: scripts, fonts, images and requests only from its own origin. Fonts are bundled. No part of her is loaded before the answer at the door, and none after a no. The links to X and GitHub open in a new tab, and nothing is fetched from either until they are clicked.
 
 ## Known rough spots
 

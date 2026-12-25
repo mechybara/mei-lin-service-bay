@@ -24,6 +24,9 @@ test('the door: nothing of her is loaded before the answer, and nothing after a 
   const early = v.requests.map((u) => new URL(u).pathname);
   assert.deepEqual(early.filter((u) => /app-|mei\.|webp/.test(u)), []);
   assert.equal(await v.page.locator('canvas').count(), 0);
+  // leaving is up to the visitor, and never takes the page along
+  const links = await v.page.locator('.gate .credits a').evaluateAll((all) => all.map((a) => [a.textContent, a.href, a.target, a.rel]));
+  assert.deepEqual(links, [['by mechybara', 'https://x.com/mechybara', '_blank', 'noopener noreferrer'], ['source on GitHub', 'https://github.com/mechybara/mei-lin-service-bay', '_blank', 'noopener noreferrer']]);
   await v.page.click('#gate-no');
   await v.page.waitForSelector('text=Then the door stays closed.');
   await wait(800);
