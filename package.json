@@ -13,7 +13,8 @@
     "test:rules": "node --test --test-reporter=spec tests/rules.test.mjs",
     "test:engines": "npm run build && node --test --test-reporter=spec tests/engines.test.mjs",
     "test:e2e": "npm run build && node --test --test-reporter=spec tests/e2e.test.mjs",
-    "shots": "node tests/shots.mjs"
+    "shots": "node tests/shots.mjs",
+    "card": "node tests/card.mjs"
   },
   "dependencies": {
     "@fontsource-variable/martian-mono": "5.3.1",

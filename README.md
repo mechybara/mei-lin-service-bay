@@ -69,6 +69,7 @@ src/service/         order of the work, dragging, where parts float, readings, v
 src/stage/           three.js: figure, shaders, bay, camera, post-processing
 src/ui/              hairlines, order list, readings, her line, sound, styles
 public/assets/       the packed art the site loads (3.1 MB)
+public/card.jpg      the picture shown where a link to the site is shared; the page itself never loads it
 art/source/          the art it was made from
 tools/art/           how one became the other
 tests/               rules, end-to-end tests, screenshots
@@ -108,6 +109,7 @@ tests/               rules, end-to-end tests, screenshots
 npm test               # build, rules, the whole service in Chrome, then the other engines, about 8 minutes
 npm run test:rules     # the order of the work, what she says, when sharpness gives way; no browser, one second
 npm run test:engines   # a short visit in Chrome, WebKit and Firefox
+npm run card           # the picture links to the site carry, into public/card.jpg (build first)
 npm run shots          # six screenshots into tests/out/ (build first), about 4 minutes
 ```
 
