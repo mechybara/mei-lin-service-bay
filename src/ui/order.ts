@@ -1,4 +1,5 @@
 import type { PartId } from '../assets';
+import { t, tf } from '../i18n';
 import { NAMES, STAGES } from '../service/rules';
 import type { Service } from '../service/service';
 import { PARTS } from '../stage/figure';
@@ -28,19 +29,21 @@ export class Order {
       this.rows.push(li); ol.append(li);
     });
     this.turn.addEventListener('click', on.turn);
-    this.node = el('nav.order.ui', { 'aria-label': 'Order of service' }, ol, this.turn);
+    this.node = el('nav.order.ui', { 'aria-label': t('Order of service') }, ol, this.turn);
   }
 
   update(): void {
     const s = this.service, next = s.next(), full = s.off.size === PARTS.length;
-    this.rows.forEach((r, i) => { flag(r, 'data-now', i === s.stage); if (i === s.stage) r.setAttribute('aria-current', 'step'); else r.removeAttribute('aria-current'); });
+    this.node.setAttribute('aria-label', t('Order of service'));
+    this.rows.forEach((r, i) => { flag(r, 'data-now', i === s.stage); if (i === s.stage) r.setAttribute('aria-current', 'step'); else r.removeAttribute('aria-current'); text(r.querySelector('.order-title')!, t(STAGES[i].title)); });
     for (const id of PARTS) {
       const b = this.marks[id], off = s.isOff(id), can = s.can(id);
       flag(b, 'data-off', off); flag(b, 'data-next', next.includes(id)); flag(b, 'data-focus', s.focus === id);
-      const label = off ? (can ? `Put the ${NAMES[id]} back` : `${NAMES[id]}, off. Waits for the ${NAMES[s.needs(id)[0]]}`) : can ? `Take the ${NAMES[id]} off` : `${NAMES[id]}, on. Waits for the ${NAMES[s.needs(id)[0]]}`;
+      const what = t(NAMES[id]), need = t(NAMES[s.needs(id)[0]] ?? '');
+      const label = off ? (can ? tf('Put the {what} back', { what }) : tf('{what}, off. Waits for the {need}', { what, need })) : can ? tf('Take the {what} off', { what }) : tf('{what}, on. Waits for the {need}', { what, need });
       if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
     }
-    text(this.turn, s.dir === 'close' && s.off.size > 0 ? 'open further' : 'reassemble');
+    text(this.turn, t(s.dir === 'close' && s.off.size > 0 ? 'open further' : 'reassemble'));
     const dead = s.off.size === 0 || (s.dir === 'close' && full);
     if (this.turn.disabled !== dead) this.turn.disabled = dead;
     flag(this.turn, 'data-due', full && s.dir === 'open');

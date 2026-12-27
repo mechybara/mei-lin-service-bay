@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import type { OpeningId, PartId } from '../assets';
+import { cjk, t } from '../i18n';
 import { SHEETS } from '../service/parts';
 import { NAMES, stageOf } from '../service/rules';
 import { OUT, type Service } from '../service/service';
@@ -48,7 +49,7 @@ export class Leaders {
     for (const id of PARTS) {
       const path = svg('path', { class: 'lead' }), pin = svg('rect', { class: 'pin', width: 7, height: 7, x: -3.5, y: -3.5 });
       const no = svg('text', { class: 'no' }), name = svg('text', { class: 'name' });
-      no.textContent = SHEETS[id].no; name.textContent = NAMES[id];
+      no.textContent = SHEETS[id].no; name.textContent = t(NAMES[id]);
       const g = svg('g', { opacity: 0 }, path, pin, no, name);
       g.style.display = 'none';
       this.node.append(g);
@@ -148,7 +149,9 @@ export class Leaders {
       l.path.setAttribute('d', d);
       l.pin.setAttribute('transform', `translate(${f1(S.x)} ${f1(S.y)})`);
       const { insets, width, height } = three.view, y = wide && ABOVE.includes(id) ? C.y - hh - 22 : C.y + hh + 14;
-      const half = NAMES[id].length * 3.5 + 8, x = Math.min(width - half, Math.max(half, C.x + (OUTWARD[id] ?? 0) * Math.max(0, half - 8 - hw)));
+      const label = t(NAMES[id]);
+      if (l.name.textContent !== label) l.name.textContent = label;
+      const half = label.length * (cjk() ? 6.2 : 3.5) + 8, x = Math.min(width - half, Math.max(half, C.x + (OUTWARD[id] ?? 0) * Math.max(0, half - 8 - hw)));
       l.no.setAttribute('x', f1(C.x)); l.no.setAttribute('y', f1(y));
       l.name.setAttribute('x', f1(x)); l.name.setAttribute('y', f1(y + 14));
       const hot = service.focus === id || st.phase === 'held';
@@ -207,8 +210,8 @@ export class Leaders {
       const slide = service.still ? 6 : 5 + 7 * (0.5 - 0.5 * Math.cos(this.three.time * 2.1));
       const x0 = a.x + s * (6 + slide), x1 = x0 + s * 38;
       (g.firstChild as SVGPathElement).setAttribute('d', `M${f1(x0)} ${f1(a.y)}H${f1(x1)}m${-s * 6} -4.5l${s * 6} 4.5l${-s * 6} 4.5`);
-      const t = g.lastChild as SVGTextElement;
-      t.textContent = 'pull'; t.setAttribute('x', f1(x1 + s * 22)); t.setAttribute('y', f1(a.y + 3.5));
+      const label = g.lastChild as SVGTextElement;
+      label.textContent = t('pull'); label.setAttribute('x', f1(x1 + s * 22)); label.setAttribute('y', f1(a.y + 3.5));
     });
   }
 }

@@ -1,6 +1,7 @@
 // the order of the work and what she says about it, without a browser
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { herLines } from './lines.mjs';
 
@@ -9,6 +10,7 @@ after(() => vite.close());
 const { STAGES, NAMES, needsOff, needsOn, stageNow, stageOf } = await vite.ssrLoadModule('/src/service/rules.ts');
 const { Voice } = await vite.ssrLoadModule('/src/service/voice.ts');
 const { SHEETS } = await vite.ssrLoadModule('/src/service/parts.ts');
+const { missing } = await vite.ssrLoadModule('/src/i18n.ts');
 const { Pace } = await vite.ssrLoadModule('/src/stage/pace.ts');
 const ALL = STAGES.flatMap((s) => s.parts);
 
@@ -98,6 +100,18 @@ test('one careless part breaks the run', () => {
   v.handle({ t: 'fast', id: 'hiL' }, { offCount: 9, dir: 'close' });
   assert.equal(v.streak, 0);
   assert.ok(v.warmth < before);
+});
+
+test('every visitor string has Japanese and Simplified Chinese', async () => {
+  const lines = await herLines();
+  const sheets = Object.values(SHEETS).flatMap((s) => [s.traceLabel, s.note, ...s.readings.flatMap((r) => [r.label, typeof r.value === 'string' ? r.value : ''])]).filter(Boolean);
+  const files = ['index.html', ...(await readdir(new URL('../src', import.meta.url), { recursive: true })).filter((f) => /\.(ts|html)$/.test(f)).map((f) => `src/${f}`)];
+  const used = [];
+  for (const f of files) {
+    const src = await readFile(new URL(`../${f}`, import.meta.url), 'utf8');
+    for (const m of src.matchAll(/\btf?\(\s*(['"])((?:\\.|(?!\1).)*)\1|data-i18n(?:-aria)?="([^"]+)"/g)) used.push((m[2] ?? m[3]).replace(/\\'/g, "'"));
+  }
+  assert.deepEqual(missing([...lines, ...Object.values(NAMES), ...STAGES.map((s) => s.title), ...sheets, ...used]), []);
 });
 
 test('lowercase, and always "user"', async () => {

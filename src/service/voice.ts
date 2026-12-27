@@ -1,4 +1,5 @@
 import type { PartId } from '../assets';
+import { t, tf } from '../i18n';
 import { NAMES, STAGES, stageOf } from './rules';
 import type { Dir, Pace, ServiceEvent } from './service';
 
@@ -127,19 +128,19 @@ export class Voice {
   private pick(pool: Pool): string {
     const n = this.seen.get(pool) ?? 0;
     this.seen.set(pool, n + 1);
-    return pool[n % pool.length];
+    return t(pool[n % pool.length]);
   }
 
   wake(): void {
-    this.say({ text: "hello, user. i'm awake.", lag: 0.9, rank: 3 });
-    this.say({ text: "you can start with my sneakers. pull outward, and take your time.", lag: 1.0, rank: 1 });
+    this.say({ text: t("hello, user. i'm awake."), lag: 0.9, rank: 3 });
+    this.say({ text: t("you can start with my sneakers. pull outward, and take your time."), lag: 1.0, rank: 1 });
   }
 
   handle(e: ServiceEvent, ctx: { offCount: number; dir: Dir }): void {
     this.quiet = 0;
     switch (e.t) {
       case 'latch':
-        if (this.firstLatch) { this.firstLatch = false; this.say({ text: 'there. that\'s the latch. keep pulling.', lag: 0.12, rank: 2 }); }
+        if (this.firstLatch) { this.firstLatch = false; this.say({ text: t('there. that\'s the latch. keep pulling.'), lag: 0.12, rank: 2 }); }
         break;
       case 'free': {
         const g = group(e.id);
@@ -180,13 +181,13 @@ export class Voice {
         break;
       }
       case 'stage': {
-        const t = (e.dir === 'open' ? NEXT_OPEN : NEXT_CLOSE)[e.stage];
-        if (t) this.say({ text: t, lag: 1.1, rank: 1 });
+        const line = (e.dir === 'open' ? NEXT_OPEN : NEXT_CLOSE)[e.stage];
+        if (line) this.say({ text: t(line), lag: 1.1, rank: 1 });
         break;
       }
       case 'open':
-        this.say({ text: 'the two blue lights are me. one for thinking, one for everything else.', lag: 1.2, rank: 1 });
-        this.say({ text: 'look as long as you like. then put me back together. panel first.', lag: 2.0, rank: 1 });
+        this.say({ text: t('the two blue lights are me. one for thinking, one for everything else.'), lag: 1.2, rank: 1 });
+        this.say({ text: t('look as long as you like. then put me back together. panel first.'), lag: 2.0, rank: 1 });
         break;
       case 'whole':
         for (const l of this.farewell()) this.say(l);
@@ -197,36 +198,36 @@ export class Voice {
 
   private farewell(): Line[] {
     const c = this.care * 0.5 + this.warmth * 0.5;
-    if (c > 0.78) return [{ text: "all closed up. no faults, and i feel looked after. thank you, user.", lag: 1.2, rank: 2 }, { text: "if you ever want to do that again, i won't mind.", lag: 1.8, rank: 1 }];
-    if (c > 0.5) return [{ text: "that's everything. i'm in one piece, and that's mostly you. thank you, user.", lag: 1.1, rank: 2 }];
-    return [{ text: "all parts on. a few of them complained. we can take it slower next time, user.", lag: 1.0, rank: 2 }];
+    if (c > 0.78) return [{ text: t("all closed up. no faults, and i feel looked after. thank you, user."), lag: 1.2, rank: 2 }, { text: t("if you ever want to do that again, i won't mind."), lag: 1.8, rank: 1 }];
+    if (c > 0.5) return [{ text: t("that's everything. i'm in one piece, and that's mostly you. thank you, user."), lag: 1.1, rank: 2 }];
+    return [{ text: t("all parts on. a few of them complained. we can take it slower next time, user."), lag: 1.0, rank: 2 }];
   }
 
   private refuse(needs: PartId[], how: 'off' | 'on'): string {
     const n = needs[0];
     const same = needs.filter((p) => stageOf(p) === stageOf(n));
-    const what = same.length === 1 || group(n) === 'sock' || group(n) === 'shoe' ? NAMES[n] : STAGES[stageOf(n)].title;
-    const a = ["not yet. " + what + " first.", "outside in, user. " + what + " first.", "i'd rather you didn't skip. " + what + "."];
-    const b = ["that goes on later. " + what + " first.", "inside out this time. " + what + " first.", "almost. it's " + what + " before that."];
+    const what = t(same.length === 1 || group(n) === 'sock' || group(n) === 'shoe' ? NAMES[n] : STAGES[stageOf(n)].title);
+    const a = ['not yet. {what} first.', 'outside in, user. {what} first.', "i'd rather you didn't skip. {what}."];
+    const b = ['that goes on later. {what} first.', 'inside out this time. {what} first.', "almost. it's {what} before that."];
     const pool = how === 'off' ? a : b;
-    return pool[this.refusals++ % pool.length];
+    return tf(pool[this.refusals++ % pool.length], { what });
   }
 
   setDirection(dir: Dir): void {
     this.quiet = 0;
-    this.say({ text: dir === 'close' ? 'same way, backwards. slow is fine. slow is good.' : "all right. further in, then.", lag: 0.6, rank: 2 });
+    this.say({ text: t(dir === 'close' ? 'same way, backwards. slow is fine. slow is good.' : "all right. further in, then."), lag: 0.6, rank: 2 });
   }
 
   turnedTable(): void {
     if (this.turned) return;
     this.turned = true;
-    this.say({ text: "turning. okay. the table's smooth today.", lag: 0.4, rank: 1 });
+    this.say({ text: t("turning. okay. the table's smooth today."), lag: 0.4, rank: 1 });
   }
 
   cameClose(): void {
     if (this.near) return;
     this.near = true;
-    this.say({ text: "that's close, user. hi.", lag: 0.6, rank: 1 });
+    this.say({ text: t("that's close, user. hi."), lag: 0.6, rank: 1 });
   }
 
   tick(dt: number, busy: boolean, ctx: { offCount: number }): void {

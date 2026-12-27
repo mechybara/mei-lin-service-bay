@@ -27,20 +27,25 @@
 <main id="bay" hidden></main>
 <section id="gate" class="gate" aria-labelledby="gate-title">
   <div class="gate-paint" aria-hidden="true">27</div>
+  <div class="lang" role="group" aria-label="Language" data-i18n-aria="Language">
+    <button type="button" data-lang="en" aria-pressed="true">EN</button>
+    <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
+    <button type="button" data-lang="zh" aria-pressed="false">简体中文</button>
+  </div>
   <div class="gate-text">
-    <h1 id="gate-title">Mei Lin is waiting behind this door.</h1>
-    <p>She is an android built as an adult woman. To service her you take off her clothes, then her covers, and work on the machine underneath. It gets close. It is never graphic.</p>
-    <p class="gate-ask">Are you 18 or older?</p>
+    <h1 id="gate-title" data-i18n="Mei Lin is waiting behind this door.">Mei Lin is waiting behind this door.</h1>
+    <p data-i18n="She is an android built as an adult woman. To service her you take off her clothes, then her covers, and work on the machine underneath. It gets close. It is never graphic.">She is an android built as an adult woman. To service her you take off her clothes, then her covers, and work on the machine underneath. It gets close. It is never graphic.</p>
+    <p class="gate-ask" data-i18n="Are you 18 or older?">Are you 18 or older?</p>
     <div class="gate-actions">
-      <button type="button" id="gate-yes" class="solid">Yes, open the bay</button>
-      <button type="button" id="gate-no" class="plain">No</button>
+      <button type="button" id="gate-yes" class="solid" data-i18n="Yes, open the bay">Yes, open the bay</button>
+      <button type="button" id="gate-no" class="plain" data-i18n="No">No</button>
     </div>
-    <p class="gate-note">This page stores nothing about you and sends nothing anywhere.</p>
-    <p class="credits"><a href="https://x.com/mechybara" target="_blank" rel="noopener noreferrer">by mechybara</a><a href="https://github.com/mechybara/mei-lin-service-bay" target="_blank" rel="noopener noreferrer">source on GitHub</a></p>
+    <p class="gate-note" data-i18n="This page stores nothing about you and sends nothing anywhere.">This page stores nothing about you and sends nothing anywhere.</p>
+    <p class="credits"><a href="https://x.com/mechybara" target="_blank" rel="noopener noreferrer">by mechybara</a><a href="https://github.com/mechybara/mei-lin-service-bay" target="_blank" rel="noopener noreferrer" data-i18n="source on GitHub">source on GitHub</a></p>
   </div>
   <p class="gate-load" role="status" aria-live="polite"></p>
 </section>
-<noscript><p class="noscript">The bay needs JavaScript and WebGL 2 to open.</p></noscript>
+<noscript><p class="noscript" data-i18n="The bay needs JavaScript and WebGL 2 to open.">The bay needs JavaScript and WebGL 2 to open.</p></noscript>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
