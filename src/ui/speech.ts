@@ -1,3 +1,4 @@
+import { cjk } from '../i18n';
 import type { Line } from '../service/voice';
 import { el, flag } from './dom';
 
@@ -54,12 +55,16 @@ export class Speech {
   fit(): void {
     if (!this.line) return;
     const { text } = this.line, { words, said, unsaid } = this, r = document.createRange();
-    let row = -Infinity;
+    const glyphs = cjk() || /[\u3040-\u30ff\u3400-\u9fff]/.test(text);
+    let row = -Infinity, extra = 0;
     words.style.whiteSpace = 'normal'; said.textContent = ''; unsaid.textContent = this.rows = text;
-    if (unsaid.firstChild) for (const { index: i } of text.matchAll(/\S+/g)) {
+    if (unsaid.firstChild) for (const { index: i } of text.matchAll(glyphs ? /\S/gu : /\S+/g)) {
       r.setStart(unsaid.firstChild, i); r.setEnd(unsaid.firstChild, i + 1);
-      const y = r.getBoundingClientRect().top;
-      if (i > 0 && y > row + 2) this.rows = `${this.rows.slice(0, i - 1)}\n${this.rows.slice(i)}`;
+      const y = r.getBoundingClientRect().top, at = i + extra;
+      if (i > 0 && y > row + 2) {
+        if (glyphs) { this.rows = `${this.rows.slice(0, at)}\n${this.rows.slice(at)}`; extra++; }
+        else this.rows = `${this.rows.slice(0, at - 1)}\n${this.rows.slice(at)}`;
+      }
       row = y;
     }
     words.style.whiteSpace = ''; this.show();
@@ -79,7 +84,8 @@ export class Speech {
       if (!this.spoke) { this.spoke = true; this.live.textContent = l.text; flag(this.node, 'data-thinking', false); }
       while (this.wait <= 0 && this.at < l.text.length) {
         const c = l.text[this.at++], end = this.at >= l.text.length;
-        this.wait += (0.026 + Math.random() * 0.034) + (c === ' ' ? 0.018 : 0) + (!end && /[.?!]/.test(c) ? 0.36 : c === ',' ? 0.15 : 0) + (Math.random() < 0.035 ? 0.16 : 0);
+        const wide = cjk() || /[\u3040-\u30ff\u3400-\u9fff]/.test(l.text);
+        this.wait += (wide ? 0.042 : 0.026) + Math.random() * (wide ? 0.04 : 0.034) + (c === ' ' ? 0.018 : 0) + (!end && /[.?!。！？]/.test(c) ? 0.36 : /[,、，]/.test(c) ? 0.15 : 0) + (Math.random() < 0.035 ? 0.16 : 0);
       }
       this.show();
       if (this.at >= l.text.length) { flag(this.node, 'data-done', true); this.wait = 0; }
@@ -87,7 +93,7 @@ export class Speech {
     }
     this.stood += dt;
     // time to read it to the end. A remark on what the hands are doing cuts that short, a warning does not wait
-    const next = this.queue[0], full = 1.1 + l.text.length * 0.032, pressing = next?.rank ?? 1;
+    const next = this.queue[0], wide = cjk() || /[\u3040-\u30ff\u3400-\u9fff]/.test(l.text), full = (wide ? 1.3 : 1.1) + l.text.length * (wide ? 0.072 : 0.032), pressing = next?.rank ?? 1;
     if (next && this.stood > (pressing >= 3 ? 0 : pressing === 2 ? 0.8 : full)) this.line = null;
     else if (this.stood > full + 4.5) { flag(this.node, 'data-gone', true); this.line = null; this.box = null; }
   }

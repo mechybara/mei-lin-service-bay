@@ -7,6 +7,7 @@ import { PARTS } from './stage/figure';
 import { AXIS_X } from './stage/frame';
 import { Pace } from './stage/pace';
 import { createRenderer, Stage } from './stage/stage';
+import { langSwitch, onLang, t } from './i18n';
 import { el, flag, text } from './ui/dom';
 import { Leaders } from './ui/leaders';
 import { Order } from './ui/order';
@@ -24,7 +25,7 @@ const CLOTH: PartId[] = ['top', 'skirt', 'sockL', 'sockR'];
 type Mode = 'idle' | 'part' | 'locked' | 'table' | 'pinch';
 
 export class App {
-  private readonly canvas = el('canvas', { id: 'view', tabindex: 0, 'aria-label': 'Mei Lin standing on a turntable. Drag to turn it, pull parts outward to free them. Arrow keys turn the table, plus and minus move closer. The order of service list does the same work from the keyboard.' });
+  private readonly canvas = el('canvas', { id: 'view', tabindex: 0, 'aria-label': t('Mei Lin standing on a turntable. Drag to turn it, pull parts outward to free them. Arrow keys turn the table, plus and minus move closer. The order of service list does the same work from the keyboard.') });
   private readonly gl: WebGLRenderer;
   private stage!: Stage;
   private service!: Service;
@@ -35,9 +36,11 @@ export class App {
   private readonly voice = new Voice((l) => this.speech.say(l));
   private readonly sound = new Sound();
   private readonly hint = el('p.hint.ui');
-  private readonly wholeBtn = el('button', { type: 'button' }, 'whole view');
-  private readonly frontBtn = el('button', { type: 'button' }, 'face front');
-  private readonly soundBtn = el('button', { type: 'button', 'aria-pressed': 'false' }, 'sound off');
+  private readonly wholeBtn = el('button', { type: 'button' }, t('whole view'));
+  private readonly frontBtn = el('button', { type: 'button' }, t('face front'));
+  private readonly soundBtn = el('button', { type: 'button', 'aria-pressed': 'false' }, t('sound off'));
+  private readonly unitLine = el('span.unit-line', {}, t('Social Line'));
+  private tools!: HTMLElement;
 
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly coarse = matchMedia('(pointer: coarse)');
@@ -83,14 +86,15 @@ export class App {
     this.order = new Order(this.service, { pick: (id) => this.pick(id), hover: (id) => this.service.setHover(id), turn: () => this.turnRound() });
     this.sheet = new Sheet(this.stage, this.service, (id) => this.service.handle(id));
 
-    const unit = el('header.unit.ui', {}, el('p.unit-name', {}, 'Mei Lin'), el('p.unit-model', {}, 'ML-0027', el('br'), el('span.unit-line', {}, 'Social Line')));
-    const tools = el('div.tools.ui', { role: 'group', 'aria-label': 'View' }, this.frontBtn, this.wholeBtn, this.soundBtn);
+    const unit = el('header.unit.ui', {}, el('p.unit-name', {}, 'Mei Lin'), el('p.unit-model', {}, 'ML-0027', el('br'), this.unitLine));
+    this.tools = el('div.tools.ui', { role: 'group', 'aria-label': t('View') }, this.frontBtn, this.wholeBtn, this.soundBtn);
     const credits = document.querySelector('.gate .credits')!.cloneNode(true) as HTMLElement;
     credits.classList.add('ui');
-    this.root.append(this.canvas, this.leaders.node, unit, this.order.node, this.sheet.node, this.speech.node, this.speech.live, this.hint, tools, credits);
+    this.root.append(this.canvas, this.leaders.node, unit, this.order.node, this.sheet.node, this.speech.node, this.speech.live, this.hint, this.tools, langSwitch(), credits);
     this.root.dataset.asleep = '';
     this.root.hidden = false;
-    text(this.hint, this.coarse.matches ? 'Pull a part outward to free it. Drag beside her to turn the table, pinch to come closer.' : 'Pull a part outward to free it. Drag beside her to turn the table, scroll to come closer.');
+    this.paintCopy();
+    onLang(() => this.paintCopy());
 
     this.setStill();
     this.calm.addEventListener('change', () => this.setStill());
@@ -108,6 +112,16 @@ export class App {
   begin(): void { this.born = this.stage.time; this.canvas.focus({ preventScroll: true }); }
 
   private setStill(): void { const s = this.calm.matches; this.stage.life.still = s; this.service.still = s; }
+
+  private paintCopy(): void {
+    this.canvas.setAttribute('aria-label', t('Mei Lin standing on a turntable. Drag to turn it, pull parts outward to free them. Arrow keys turn the table, plus and minus move closer. The order of service list does the same work from the keyboard.'));
+    this.tools.setAttribute('aria-label', t('View'));
+    text(this.unitLine, t('Social Line'));
+    text(this.frontBtn, t('face front'));
+    text(this.hint, t(this.coarse.matches ? 'Pull a part outward to free it. Drag beside her to turn the table, pinch to come closer.' : 'Pull a part outward to free it. Drag beside her to turn the table, scroll to come closer.'));
+    this.sheet.relabel();
+    this.speech.fit();
+  }
 
   /** every program compiled and every texture on the card before anyone is watching */
   private warmUp(): void {
@@ -282,7 +296,7 @@ export class App {
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.sheet.expand(false); this.service.setFocus(null); } });
     this.wholeBtn.addEventListener('click', () => { this.userOverview = !this.service.overview; this.pendingMove = -1; this.service.setOverview(this.userOverview); });
     this.frontBtn.addEventListener('click', () => this.reset());
-    this.soundBtn.addEventListener('click', () => { const on = this.sound.toggle(); text(this.soundBtn, on ? 'sound on' : 'sound off'); this.soundBtn.setAttribute('aria-pressed', String(on)); });
+    this.soundBtn.addEventListener('click', () => { const on = this.sound.toggle(); text(this.soundBtn, t(on ? 'sound on' : 'sound off')); this.soundBtn.setAttribute('aria-pressed', String(on)); });
   }
 
   private reset(): void { const v = this.stage.view; v.yawGoal = 0; v.pitchGoal = 0; this.service.aim(); }
@@ -322,7 +336,9 @@ export class App {
     const { view } = this.stage, s = this.service;
     this.leaders.words = this.speech.box;
     this.order.update(); this.sheet.update(dt); this.leaders.update(dt);
-    text(this.wholeBtn, s.overview ? 'close view' : 'whole view');
+    text(this.wholeBtn, t(s.overview ? 'close view' : 'whole view'));
+    text(this.frontBtn, t('face front'));
+    text(this.soundBtn, t(this.sound.on ? 'sound on' : 'sound off'));
     const away = Math.abs(view.yawGoal) > 0.07 || Math.abs(view.pitchGoal) > 0.05 || view.zoomGoal > 1.05 || view.zoomGoal < 0.95;
     flag(this.frontBtn, 'data-away', away); this.frontBtn.inert = !away;
     flag(this.hint, 'data-gone', this.seenWork || !this.wokeUI);

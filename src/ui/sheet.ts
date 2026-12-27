@@ -1,4 +1,5 @@
 import type { PartId } from '../assets';
+import { t, tf } from '../i18n';
 import { SHEETS, type Signal } from '../service/parts';
 import { NAMES } from '../service/rules';
 import type { Pace, Service } from '../service/service';
@@ -21,7 +22,7 @@ export class Sheet {
   private readonly note = el('p.sheet-note');
   private readonly hands = el('p.sheet-hands');
   private readonly act = el('button.sheet-do', { type: 'button' });
-  private readonly open = el('button.sheet-open', { type: 'button', 'aria-expanded': 'false' }, el('span.sr', {}, 'Show readings'));
+  private readonly open = el('button.sheet-open', { type: 'button', 'aria-expanded': 'false' }, el('span.sr', {}, t('Show readings')));
   private readonly g = this.canvas.getContext('2d')!;
   private id: PartId | null = null;
   private values: HTMLElement[] = [];
@@ -33,12 +34,14 @@ export class Sheet {
 
   constructor(private readonly three: Stage, private readonly service: Service, onDo: (id: PartId) => void) {
     const body = el('div.sheet-body', {}, el('div', {}, this.list, this.canvas, this.traceName, this.note, this.hands));
-    this.node = el('aside.sheet.ui', { 'aria-label': 'Diagnostics', 'data-empty': true }, el('div.sheet-head', {}, this.title, this.no, el('p.sheet-peek', {}, ...this.peek)), body, this.act, this.open);
+    this.node = el('aside.sheet.ui', { 'aria-label': t('Diagnostics'), 'data-empty': true }, el('div.sheet-head', {}, this.title, this.no, el('p.sheet-peek', {}, ...this.peek)), body, this.act, this.open);
     this.act.addEventListener('click', () => { if (this.id) onDo(this.id); });
     this.open.addEventListener('click', () => this.expand(!this.node.hasAttribute('data-tall')));
   }
 
   expand(on: boolean): void { flag(this.node, 'data-tall', on); this.open.setAttribute('aria-expanded', String(on)); this.slow = 1; }
+
+  relabel(): void { if (this.id) this.show(this.id); }
 
   /** how the hands were on this part */
   touch(id: PartId, cssSpeed: number, pace: Pace, way: 'off' | 'on'): void {
@@ -50,18 +53,18 @@ export class Sheet {
   private showHands(): void {
     const h = this.id ? this.handled.get(this.id) : undefined;
     this.hands.replaceChildren();
-    if (h) { this.hands.append(h.way === 'off' ? 'taken off at ' : 'put back at ', el('b', {}, `${Math.max(20, h.mm)} mm/s`), `, ${WORD[h.pace]}`); this.hands.dataset.pace = h.pace; }
+    if (h) { this.hands.append(t(h.way === 'off' ? 'taken off at ' : 'put back at '), el('b', {}, `${Math.max(20, h.mm)} mm/s`), `, ${t(WORD[h.pace])}`); this.hands.dataset.pace = h.pace; }
   }
 
   private show(id: PartId): void {
     this.id = id;
     const s = SHEETS[id];
-    text(this.title, NAMES[id]); text(this.no, s.no); text(this.note, s.note); text(this.traceName, s.traceLabel);
+    text(this.title, t(NAMES[id])); text(this.no, s.no); text(this.note, t(s.note)); text(this.traceName, t(s.traceLabel));
     this.values = [];
     this.list.replaceChildren(...s.readings.map((r) => {
       const v = el('span');
       this.values.push(v);
-      return el('div', {}, el('dt', {}, r.label), el('dd', {}, v, ...(r.unit ? [el('i', {}, r.unit)] : [])));
+      return el('div', {}, el('dt', {}, t(r.label)), el('dd', {}, v, ...(r.unit ? [el('i', {}, r.unit)] : [])));
     }));
     this.showHands();
     // start with a full history rather than an empty graph
@@ -94,18 +97,20 @@ export class Sheet {
     if (this.slow > 0.16) {
       this.slow = 0;
       s.readings.forEach((r, i) => {
-        if (typeof r.value === 'string') { text(this.values[i], r.value); return; }
+        if (typeof r.value === 'string') { text(this.values[i], t(r.value)); return; }
         const m = r.signal ? (this.read(r.signal) - 0.5) * 2 * (r.gain ?? 1) : r.drift ? r.drift * Math.sin(this.three.time * 0.31 + i) : 0;
         text(this.values[i], (r.value + m).toFixed(r.digits ?? 0));
       });
       const off = this.service.isOff(id), needs = this.service.needs(id), held = this.service.holding === id || this.service.states[id].auto !== null;
-      const waits = !held && needs.length > 0 ? `waits for the ${NAMES[needs[0]]}` : '', first = s.readings[0];
-      text(this.act, held ? 'in your hand' : waits || (off ? 'put it back' : 'take it off'));
+      const waits = !held && needs.length > 0 ? tf('waits for the {what}', { what: t(NAMES[needs[0]]) }) : '', first = s.readings[0];
+      text(this.act, held ? t('in your hand') : waits || t(off ? 'put it back' : 'take it off'));
       flag(this.act, 'data-waits', waits !== '');
       const dead = held || waits !== '';
       if (this.act.disabled !== dead) this.act.disabled = dead;
-      const tall = this.node.hasAttribute('data-tall'), plain = waits || (tall ? 'close' : '');
-      text(this.peek[0], plain || `${first.label} `); text(this.peek[1], plain ? '' : `${this.values[0].textContent} ${first.unit ?? ''}`.trimEnd());
+      const tall = this.node.hasAttribute('data-tall'), plain = waits || (tall ? t('close') : '');
+      text(this.peek[0], plain || `${t(first.label)} `); text(this.peek[1], plain ? '' : `${this.values[0].textContent} ${first.unit ?? ''}`.trimEnd());
+      this.node.setAttribute('aria-label', t('Diagnostics'));
+      this.open.querySelector('.sr')!.textContent = t('Show readings');
     }
   }
 
